@@ -4,6 +4,8 @@ import morgan from 'morgan';
 import { corsMiddleware } from './config/cors.js';
 import { checkDatabaseConnection } from './config/database.js';
 import { env } from './config/env.js';
+import apiRoutes from './routes/index.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
 const app = express();
 
@@ -33,13 +35,8 @@ app.get('/api/health', async (_request, response) => {
   }
 });
 
-app.use((_request, response) => {
-  response.status(404).json({ error: 'Route not found.' });
-});
-
-app.use((error, _request, response, _next) => {
-  console.error('Unhandled request error:', error);
-  response.status(500).json({ error: 'Internal server error.' });
-});
+app.use('/api', apiRoutes);
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 export default app;

@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "db:migrate:platform": "node scripts/migrate-platform.js",
+    "db:migrate:tenant": "node scripts/migrate-tenants.js",
+    "test:database-integration": "node --test tests/database.integration.test.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
@@ -19,10 +22,11 @@
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.10.0",
     "multer": "^2.5.0",
+    "nodemailer": "^10.6.4",
     "pg": "^8.13.1",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "nodemon": "3.1.11"
   }
 }

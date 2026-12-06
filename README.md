@@ -1,8 +1,10 @@
 # Multi-School Management System
 
-A multi-tenant school management platform developed in 12 sequential phases. The
-current implementation scope is **Phase 01 — Project Foundation**; later
-application features are intentionally not included yet.
+A multi-tenant school management platform developed in 12 sequential phases.
+Phases 01 and 02 establish the development environment, PostgreSQL platform
+and tenant databases, and migration tooling. Phase 03 adds the authentication
+API and authorization middleware. Later application features are intentionally
+not included yet.
 
 ## Requirements
 
@@ -12,22 +14,32 @@ application features are intentionally not included yet.
 
 ## Local setup
 
-1. Create a PostgreSQL database for the platform (migrations are introduced in
-   Phase 02):
+1. Create a PostgreSQL role allowed to create the platform and school databases
+   (for local development only):
 
    ```sql
-   CREATE DATABASE sms_platform;
+   CREATE ROLE sms_app LOGIN PASSWORD 'replace-with-a-local-password' CREATEDB;
    ```
 
 2. Copy `server/.env.example` to `server/.env` and set `PGUSER` and
-   `PGPASSWORD` to a PostgreSQL role that can connect to `sms_platform`.
-   Alternatively, set `DATABASE_URL`.
+   `PGPASSWORD` to the PostgreSQL role credentials. Alternatively, set
+   `DATABASE_URL`. Set separate random `JWT_ACCESS_SECRET` and
+   `JWT_REFRESH_SECRET` values (at least 32 characters each); SMTP settings are
+   required for password recovery.
 3. Copy `client/.env.example` to `client/.env` if the API is not at its default
    `http://localhost:5000/api`.
-4. From the project root, install dependencies and start both services:
+4. From the project root, install dependencies and apply the platform
+   migrations (this creates `sms_platform` if it does not exist):
 
    ```sh
    npm install
+   npm run db:migrate:platform
+   ```
+
+5. Create/migrate an individual tenant database and start both services:
+
+   ```sh
+   npm run db:migrate:tenant -- --school-code NORTH-01
    npm run dev
    ```
 
@@ -42,7 +54,9 @@ npm run dev:client
 ```
 
 `npm run build` creates the frontend production build. `npm test` runs the
-server's automated tests.
+server's automated tests. See [docs/API.md](docs/API.md) and
+[docs/RBAC.md](docs/RBAC.md) for the Phase 03 API and access rules, and
+[docs/DATABASE.md](docs/DATABASE.md) for migration and database test instructions.
 
 ## Health check
 

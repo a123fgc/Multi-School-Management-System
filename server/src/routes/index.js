@@ -1,0 +1,22 @@
+import { Router } from 'express';
+import authRoutes from '../modules/auth/auth.routes.js';
+import { authController } from '../modules/auth/auth.controller.js';
+import { authenticate } from '../middleware/authenticate.js';
+import { authorize } from '../middleware/authorize.js';
+import { schoolIdParamsSchema } from '../modules/auth/auth.schema.js';
+import { validate } from '../middleware/validate.js';
+import { tenantResolver } from '../middleware/tenantResolver.js';
+
+const router = Router();
+
+router.use('/auth', authRoutes);
+router.get(
+  '/schools/:schoolId/context',
+  authenticate,
+  validate(schoolIdParamsSchema, 'params'),
+  authorize('admin', 'principal', 'teacher', 'student'),
+  tenantResolver,
+  authController.schoolContext,
+);
+
+export default router;

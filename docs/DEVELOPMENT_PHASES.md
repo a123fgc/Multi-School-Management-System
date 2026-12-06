@@ -42,15 +42,18 @@ Phase 01 implementation record:
   calls the API and distinguishes API availability from database status; a
   390px mobile viewport had no horizontal overflow.
 - Known issues: PostgreSQL connection requires a local `sms_platform` database
-  and credentials in `server/.env`. The local PostgreSQL service accepts
+  connection credentials in `server/.env`; Phase 02 now creates
+  `sms_platform` automatically. The local PostgreSQL service accepts
   connections, but `PGUSER=postgres` authentication failed with
   `fe_sendauth: no password supplied`; consequently `GET /api/health` returned
   HTTP 503 with database status unavailable. The live database connection
-  requirement remains unverified. Phase 02 will implement migrations.
+  requirement remains unverified.
 - Next phase requirements: implement platform/tenant database migrations,
-  migration tracking, tenant database provisioning, and pool lifecycle.
+  migration tracking, tenant database provisioning, and pool lifecycle
+  (implemented in Phase 02; real database verification remains blocked).
 
 Phase 02 — Database Architecture & Migrations
+Status: Implemented; PostgreSQL integration verification blocked by local credentials
 
 Goal: Build the platform and tenant database architecture.
 
@@ -70,7 +73,38 @@ Deliverables:
 - Automated database creation tested.
 Testing: Create two school databases and verify their tables exist independently.
 
+Phase 02 implementation record:
+- Implemented: platform and tenant PostgreSQL schema migrations; transactional
+  ordered migrations with advisory locking and SHA-256 drift detection;
+  automatic idempotent platform/tenant database provisioning; strict tenant
+  name validation; bounded per-tenant pools with idle-aware LRU and TTL eviction;
+  CLI migration scripts; and an opt-in two-tenant database isolation test.
+- Files created or modified: all 21 `database/platform/*.sql` and
+  `database/tenant/*.sql` migrations; `server/src/config/env.js`,
+  `server/src/config/database.js`, `server/src/database/platformPool.js`,
+  `server/src/database/tenantPoolManager.js`,
+  `server/src/database/migrationRunner.js`,
+  `server/src/database/databaseProvisioner.js`, `server/src/server.js`,
+  `server/scripts/migrate-platform.js`, `server/scripts/migrate-tenants.js`,
+  `server/tests/database.test.js`,
+  `server/tests/database.integration.test.js`, `server/package.json`,
+  root `package.json`, `server/.env.example`, `docs/DATABASE.md`,
+  `README.md`, and this file.
+- Tests performed: `npm test` passed 12 tests, with the opt-in PostgreSQL
+  integration test skipped; all changed JavaScript and package manifests passed
+  syntax/JSON validation. `npm run db:migrate:platform` was run, but local
+  provisioning could not connect to PostgreSQL.
+- Known issues: real database provisioning and isolation must be verified
+  against a PostgreSQL role with `CREATEDB`; `server/.env` is absent, and the
+  local provisioning attempt failed with
+  `client password must be a string`. The two-database integration test remains
+  unverified until local PostgreSQL credentials are configured.
+- Next phase requirements: build authentication, token management, password
+  hashing, validation, role authorization, tenant resolution, and account
+  activation checks.
+
 Phase 03 — Authentication & Security
+Status: Implemented; live PostgreSQL verification blocked by local credentials
 
 Goal: Implement secure authentication and authorization.
 
@@ -96,6 +130,48 @@ Deliverables:
 - Protected APIs.
 - Role-based authorization.
 Testing: Test all five roles and unauthorized requests.
+
+Phase 03 implementation record:
+- Implemented: platform and school login; role-scoped access/refresh JWTs;
+  bcrypt password hashing; transactional refresh rotation and token-family
+  revocation; logout, `/me`, password change and reset; SMTP password recovery;
+  login/recovery rate limits; active-account and active-school checks; live
+  admin-school assignment checks; role authorization; tenant resolution; Zod
+  request validation; and centralized API errors.
+- Files created or modified: `server/src/modules/auth/auth.repository.js`,
+  `server/src/modules/auth/auth.service.js`,
+  `server/src/modules/auth/auth.controller.js`,
+  `server/src/modules/auth/auth.routes.js`,
+  `server/src/modules/auth/auth.schema.js`,
+  `server/src/middleware/authenticate.js`,
+  `server/src/middleware/authorize.js`,
+  `server/src/middleware/tenantResolver.js`,
+  `server/src/middleware/validate.js`,
+  `server/src/middleware/rateLimiter.js`,
+  `server/src/middleware/errorHandler.js`,
+  `server/src/middleware/asyncHandler.js`,
+  `server/src/utils/authError.js`,
+  `server/src/services/passwordResetEmail.service.js`,
+  `server/src/routes/index.js`, `server/src/app.js`,
+  `server/src/config/env.js`, `server/.env.example`,
+  `database/platform/005_create_auth_tokens.sql`,
+  `database/tenant/018_create_auth_tokens.sql`,
+  `server/tests/auth.test.js`, `server/package.json`, `client/package.json`,
+  `client/src/main.jsx`, `package-lock.json`, `docs/API.md`, `docs/RBAC.md`,
+  `docs/DATABASE.md`, `README.md`, and this file.
+- Tests performed: `npm test` passed 18 tests (including all five roles,
+  invalid credentials, token rotation/reuse, password reset, authorization,
+  and cross-school denial); the opt-in PostgreSQL integration test was skipped.
+  Auth-route smoke checks returned `400` for invalid login input and `401` for
+  missing bearer credentials. The frontend production build passed, and
+  `npm audit` reported zero vulnerabilities.
+- Known issues: real database-backed auth, migration application, and account
+  activation checks could not be exercised because `server/.env` is absent and
+  local PostgreSQL authentication is not configured. Configure SMTP before
+  password recovery. The reset email link points to a frontend reset form that
+  will be implemented in Phase 11; the reset API is available now.
+- Next phase requirements: build super-admin account and platform management
+  APIs and responsive dashboard pages on the Phase 03 protected routes.
 
 Phase 04 — Super Admin Panel
 

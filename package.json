@@ -12,7 +12,10 @@
     "dev:client": "npm run dev --workspace=client",
     "build": "npm run build --workspace=client",
     "start": "npm run start --workspace=server",
-    "test": "npm test --workspace=server"
+    "test": "npm test --workspace=server",
+    "db:migrate:platform": "npm run db:migrate:platform --workspace=server",
+    "db:migrate:tenant": "npm run db:migrate:tenant --workspace=server --",
+    "test:database-integration": "npm run test:database-integration --workspace=server"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -74,3 +74,43 @@ Password recovery and reset requests are limited to 5 per IP per hour.
 Validation failures return `400`; invalid credentials/tokens return `401`;
 unauthorized roles or tenant access return `403`; rate limits return `429`;
 unconfigured password recovery returns `503`.
+
+## Super Admin platform API (Phase 04)
+
+Every route below is prefixed with `/api/super-admin`, requires a platform
+access token, and is restricted to the `super_admin` role. Paginated list
+responses use `{ "items": [], "total": 0, "page": 1, "pageSize": 20 }`.
+List endpoints accept `page`, `pageSize` (maximum 100), `q`, and `status`
+(`all`, `active`, or `inactive`) where applicable.
+
+- `GET /dashboard` — platform counts, 12-month school registrations, recent
+  schools, and recent audit events.
+- `GET /admins`, `GET /admins/:adminId` — list/search admins and view an
+  admin's school assignments.
+- `POST /admins` — `{ "email", "fullName", "password" }`; passwords require at
+  least 12 characters and no more than 72 UTF-8 bytes.
+- `PATCH /admins/:adminId` — update `email` and/or `fullName`.
+- `PATCH /admins/:adminId/status` — `{ "isActive": true|false }`.
+- `DELETE /admins/:adminId` — `{ "confirmationEmail": "<current admin email>" }`.
+- `GET /schools` — list/search registered schools and assignment counts.
+- `PATCH /schools/:schoolId/status` — `{ "isActive": true|false }`.
+- `DELETE /schools/:schoolId` — `{ "confirmationCode": "<school code>" }`.
+  The service deactivates the school, closes its local tenant pool, drops its
+  tenant database, then removes the platform record. If database deletion
+  fails, the school remains inactive for a safe retry.
+- `GET /assignments`, `POST /assignments` — create with `{ "adminId",
+  "schoolId" }`; both records must be active.
+- `DELETE /assignments/:schoolId/:adminId` — unassign an admin.
+- `GET /settings`, `PATCH /settings` — read/update `{ "maxSchools": number }`.
+  The limit cannot be lowered below the current registered school count.
+- `GET /audit-logs` — paginated, searchable platform activity.
+
+Platform mutations write audit records in the same transaction as the change,
+except for multi-step school deletion, which records start, failure, and
+completion events separately. The platform database trigger also enforces the
+school limit for future school-registration code paths.
+
+To bootstrap the first Super Admin after applying platform migrations, set
+`SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in the
+process environment, then run `npm run db:create-super-admin`. The command
+refuses to create another Super Admin once one exists.

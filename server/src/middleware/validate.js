@@ -13,7 +13,12 @@ export function validate(schema, property = 'body') {
       return;
     }
 
-    request[property] = result.data;
+    Object.defineProperty(request, property, {
+      configurable: true,
+      enumerable: true,
+      writable: true,
+      value: result.data,
+    });
     next();
   };
 }

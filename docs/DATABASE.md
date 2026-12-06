@@ -49,11 +49,20 @@ all pools. The regular PostgreSQL pool settings are configurable with
 ## Schema overview
 
 Platform migrations create platform users, schools, admin-school assignments,
-platform audit logs, and refresh/password-reset token records. Tenant
+platform audit logs, refresh/password-reset token records, and the platform
+settings singleton. Migration `006` adds a transactional school-count trigger
+that enforces `platform_settings.max_schools` for every school insert. Tenant
 migrations create user accounts and profiles, refresh/password-reset token
 records, academic sessions, classes, sections, subjects and assignments,
 enrollments, attendance, timetables, homework, examinations and marks, fees
 and payments, announcements, notifications, settings, and tenant audit logs.
+
+School deletion is a Super Admin operation. It first deactivates the platform
+record, closes the local tenant pool, drops the validated tenant database name
+using PostgreSQL `DROP DATABASE ... WITH (FORCE)`, and then deletes the platform
+record. The configured administration role must have permission to drop the
+tenant database. A database-drop failure leaves the school inactive and
+audited so an operator can fix the cause and retry.
 
 ## Database verification
 

@@ -1,0 +1,298 @@
+Phase 01 — Project Foundation
+Status: Blocked — local PostgreSQL credentials are not configured
+
+Goal: Complete project setup and development environment.
+
+Tasks:
+- Create root school-management-system folder.
+- Configure root package.json.
+- Setup React + Vite.
+- Setup Tailwind CSS.
+- Setup Node.js + Express with ES modules.
+- Configure PostgreSQL using pg.
+- Configure environment variables.
+- Setup Git and .gitignore.
+- Configure development scripts.
+Deliverables:
+- Frontend running on localhost:5173.
+- Backend running on localhost:5000.
+- PostgreSQL connection working.
+- Frontend successfully calling backend.
+Testing: Run client and server independently and verify API health endpoint.
+
+Phase 01 implementation record:
+- Implemented: npm workspaces and root development scripts; React/Vite client;
+  Tailwind CSS; Express ES-module server; PostgreSQL connection pool;
+  environment configuration examples; CORS, Helmet, and request logging; a
+  database-backed API health endpoint; and a responsive foundation status UI.
+- Files created or modified: root `package.json`, `.gitignore`, `README.md`,
+  root `package-lock.json`,
+  `client/package.json`, `client/vite.config.js`, `client/index.html`,
+  `client/tailwind.config.js`, `client/postcss.config.js`,
+  `client/.env.example`, `client/src/App.jsx`, `client/src/main.jsx`,
+  `client/src/index.css`, `client/src/services/api.js`,
+  `server/package.json`, `server/.env.example`, `server/src/app.js`,
+  `server/src/server.js`, `server/src/config/env.js`,
+  `server/src/config/database.js`, `server/src/config/cors.js`, and this file.
+- Tests performed: workspace dependency tree validated with `npm ls --depth=0`;
+  frontend production build passed; `npm test` completed with five existing
+  server test files (the scaffold files are empty, so this provides no
+  assertion coverage); frontend and backend started independently on ports
+  5173 and 5000; frontend returned HTTP 200; browser verification confirmed it
+  calls the API and distinguishes API availability from database status; a
+  390px mobile viewport had no horizontal overflow.
+- Known issues: PostgreSQL connection requires a local `sms_platform` database
+  and credentials in `server/.env`. The local PostgreSQL service accepts
+  connections, but `PGUSER=postgres` authentication failed with
+  `fe_sendauth: no password supplied`; consequently `GET /api/health` returned
+  HTTP 503 with database status unavailable. The live database connection
+  requirement remains unverified. Phase 02 will implement migrations.
+- Next phase requirements: implement platform/tenant database migrations,
+  migration tracking, tenant database provisioning, and pool lifecycle.
+
+Phase 02 — Database Architecture & Migrations
+
+Goal: Build the platform and tenant database architecture.
+
+Tasks:
+- Create platform database sms_platform.
+- Create platform migrations.
+- Create tenant database migrations.
+- Create migration runner.
+- Implement _migrations tracking.
+- Create PostgreSQL database automatically.
+- Implement database pool manager.
+- Implement tenant database name validation.
+- Implement pool eviction and connection cleanup.
+Deliverables:
+- Platform database working.
+- Tenant database migration working.
+- Automated database creation tested.
+Testing: Create two school databases and verify their tables exist independently.
+
+Phase 03 — Authentication & Security
+
+Goal: Implement secure authentication and authorization.
+
+Tasks:
+- Login API.
+- Access and refresh JWT tokens.
+- Bcrypt password hashing.
+- Refresh token endpoint.
+- Logout / token invalidation strategy.
+- Get current user (/me).
+- Change password.
+- Forgot password.
+- Reset password.
+- Login rate limiting.
+- Account activation checks.
+- Role-based middleware.
+- Tenant resolver middleware.
+- Central error handler.
+- Zod validation.
+Deliverables:
+- Platform login.
+- School login.
+- Protected APIs.
+- Role-based authorization.
+Testing: Test all five roles and unauthorized requests.
+
+Phase 04 — Super Admin Panel
+
+Goal: Build complete platform-level management.
+
+Tasks:
+- Super Admin dashboard.
+- Admin CRUD.
+- Admin activation/deactivation.
+- Maximum school limit.
+- Schools listing.
+- School activation/deactivation.
+- Admin-school assignment.
+- Admin-school unassignment.
+- School deletion with confirmation.
+- Platform statistics.
+- Platform audit logs.
+Deliverables:
+- Fully functional Super Admin panel.
+- Platform database integration.
+Testing: Create admins, assign schools, deactivate accounts and delete a test school.
+
+Phase 05 — School Creation & Tenant Management
+
+Goal: Make the multi-school architecture functional.
+
+Tasks:
+- Create school API.
+- Generate unique school code.
+- Automatically create school database.
+- Execute tenant migrations.
+- Register school in platform database.
+- Assign admin to school.
+- Optionally create first principal.
+- Implement transaction-like rollback / cleanup on failure.
+- Admin school switcher.
+- School-specific context.
+- Tenant database pool selection.
+Deliverables:
+- Admin can manage multiple schools.
+- Each school gets its own database.
+Testing: Create School A and School B and verify separate database records.
+
+Phase 06 — Principal, Teacher & Student Management
+
+Goal: Build complete user management inside each school.
+
+Tasks:
+- Principal CRUD.
+- Teacher CRUD.
+- Student CRUD.
+- Profile management.
+- Account activation/deactivation.
+- Student admission number generation.
+- Teacher employee ID generation.
+- Principal assignment.
+- Principal permissions through school settings.
+- Automatic student enrollment in current academic session.
+Deliverables:
+- Principal, Teacher and Student accounts.
+- School-specific user management.
+Testing: Create users in two schools and verify they cannot access each other's data.
+
+Phase 07 — Academic Management
+
+Goal: Build academic structure and class management.
+
+Tasks:
+- Academic session CRUD.
+- Only one current session per school.
+- Class CRUD.
+- Section CRUD.
+- Subject CRUD.
+- Teacher-subject assignments.
+- Student enrollments.
+- Class and section assignments.
+- Timetable management.
+Deliverables:
+- Complete academic administration.
+- Teacher and student class relationships.
+Testing: Verify class, section and subject assignments.
+
+Phase 08 — Attendance, Homework & Examinations
+
+Goal: Build classroom operations.
+
+Tasks:
+- Student attendance.
+- Bulk attendance sheet.
+- Individual attendance history.
+- Teacher attendance.
+- Homework CRUD.
+- Exam CRUD.
+- Marks entry.
+- Bulk marks entry.
+- Maximum marks validation.
+- Student results.
+Deliverables:
+- Teacher academic dashboard.
+- Principal academic monitoring.
+Testing: Teacher cannot mark attendance for unassigned classes or edit another teacher's homework.
+
+Phase 09 — Fees & Financial Management
+
+Goal: Complete school fee management.
+
+Tasks:
+- Fee structure.
+- Individual fee generation.
+- Bulk fee generation.
+- Class-wise fee generation.
+- Fee payments.
+- Partial payments.
+- Full payments.
+- Pending fees.
+- Paid / partial / pending status.
+- Payment history.
+- Fee reports.
+Deliverables:
+
+- Complete fee management module.
+
+Testing: Verify payment calculations and outstanding balances.
+
+Phase 10 — Announcements, Notifications & Reports
+
+Goal: Add communication and reporting.
+
+Tasks:
+- Announcements.
+- Audience-based announcements.
+- Notifications.
+- Attendance reports.
+- Class-wise reports.
+- Pending fee reports.
+- Academic reports.
+- Dashboard analytics.
+- Audit logs.
+- School settings.
+Deliverables:
+
+- Complete reporting and communication modules.
+
+Testing: Verify users receive only announcements and notifications intended for them.
+
+Phase 11 — Complete Frontend & Dashboards
+
+Goal: Connect all APIs with professional frontend interfaces.
+
+Tasks:
+- Login page.
+- Forgot/reset password pages.
+- Five role-based layouts.
+- Five role-based dashboards.
+- Responsive sidebars.
+- Admin school switcher.
+- Reusable DataTable.
+- Reusable modal forms.
+- Generic ResourcePage.
+- Confirmation dialogs.
+- Toast notifications.
+- Loading states.
+- Empty states.
+- Charts with Recharts.
+- Attendance marking UI.
+- Marks entry UI.
+- Fee payment UI.
+- Weekly timetable UI.
+- Reports UI.
+Deliverables:
+- Complete responsive application.
+- All frontend pages connected to backend.
+Testing: Test all screens using each role's credentials.
+
+Phase 12 — Integration, Security & Deployment
+Final
+
+Goal: Production readiness.
+
+Tasks:
+- Automated tenant isolation tests.
+- RBAC tests.
+- Account deactivation tests.
+- School deactivation tests.
+- Cross-tenant access tests.
+- SQL injection protection checks.
+- API validation checks.
+- Audit log verification.
+- Database backup strategy.
+- Client production build.
+- Server production startup.
+- Seed scripts.
+- Demo credentials.
+- README documentation.
+Deliverables:
+- Production-style working project.
+- Successful client build.
+- Verified database isolation.
+- Complete documentation.
+Testing: Run the complete automated test suite and verify the two tenant databases through psql.

@@ -1,0 +1,72 @@
+# Database architecture
+
+The platform and each school use separate PostgreSQL databases:
+
+- Platform database: `sms_platform` (override with `PGDATABASE`).
+- Tenant databases: `sms_school_<school-code>`, with school codes normalized
+  to lowercase and hyphens preserved.
+
+Platform migration files live in `database/platform/`; tenant migration files
+live in `database/tenant/`. Each database records applied migration filenames,
+SHA-256 checksums, and timestamps in its own `_migrations` table. Migrations
+run in lexical filename order, each in its own transaction while holding a
+PostgreSQL advisory lock. Editing an applied migration is rejected; add a new
+numbered migration instead.
+
+## Provision and migrate
+
+Set `PGUSER`/`PGPASSWORD` (or `DATABASE_URL`) in `server/.env`. The role must
+connect to `PGADMIN_DATABASE` (default `postgres`) and have the PostgreSQL
+`CREATEDB` privilege. Use a dedicated migration/provisioning role in deployed
+environments.
+
+From the repository root:
+
+```sh
+npm run db:migrate:platform
+npm run db:migrate:tenant -- --school-code NORTH-01
+```
+
+The platform command creates the configured platform database when missing and
+applies its migrations. The tenant command validates the school code, creates
+the corresponding tenant database if needed, and applies all tenant
+migrations. Both commands can be rerun safely.
+
+Tenant database names are checked against the `sms_school_` naming convention
+before connecting or issuing a database-creation statement. PostgreSQL does
+not permit parameters for database identifiers, so the identifier is validated
+and quoted before use; catalog lookups and migration values are parameterized.
+
+## Tenant connection pools
+
+`TenantPoolManager` creates pools on demand, caps the pool count with
+`TENANT_POOL_MAX`, evicts least-recently-used pools only when no clients are
+checked out, and reaps expired idle pools after
+`TENANT_POOL_IDLE_TIMEOUT_MS`. `close()` clears its timer and awaits cleanup of
+all pools. The regular PostgreSQL pool settings are configurable with
+`PGPOOL_MAX`, `PGIDLE_TIMEOUT_MS`, and `PGCONNECTION_TIMEOUT_MS`.
+
+## Schema overview
+
+Platform migrations create platform users, schools, admin-school assignments,
+platform audit logs, and refresh/password-reset token records. Tenant
+migrations create user accounts and profiles, refresh/password-reset token
+records, academic sessions, classes, sections, subjects and assignments,
+enrollments, attendance, timetables, homework, examinations and marks, fees
+and payments, announcements, notifications, settings, and tenant audit logs.
+
+## Database verification
+
+Unit tests for name validation, migration ordering/checksums/rollback,
+provisioning, and pool eviction run with `npm test`.
+
+To create two temporary school databases, apply tenant migrations, verify the
+tables, and prove a setting written to one tenant is absent from the other:
+
+1. Configure a local PostgreSQL role with `CREATEDB` and database connection
+   values in `server/.env`.
+2. Set `SMS_RUN_DATABASE_INTEGRATION_TESTS=1` in `server/.env`.
+3. Run `npm run test:database-integration`.
+
+The integration test uses random, test-prefixed database names and drops those
+databases after the test. Do not point test credentials at production.

@@ -1,23 +1,41 @@
 import app from './app.js';
-import { pool } from './config/database.js';
 import { env } from './config/env.js';
+import { adminPool, platformPool } from './database/platformPool.js';
+import { tenantPoolManager } from './database/tenantPoolManager.js';
 
 const server = app.listen(env.port, '127.0.0.1', () => {
   console.log(`School Management API listening at http://localhost:${env.port}`);
 });
 
-async function shutdown(signal) {
+let shuttingDown = false;
+
+function shutdown(signal) {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+
   console.log(`${signal} received. Shutting down gracefully.`);
-  server.close(async (error) => {
-    if (error) {
-      console.error('HTTP server shutdown failed:', error);
+  server.close(async (serverError) => {
+    if (serverError) {
+      console.error('HTTP server shutdown failed:', serverError);
       process.exitCode = 1;
     }
 
-    try {
-      await pool.end();
-    } catch (poolError) {
-      console.error('PostgreSQL pool shutdown failed:', poolError);
+    const results = await Promise.allSettled([
+      tenantPoolManager.close(),
+      platformPool.end(),
+      adminPool.end(),
+    ]);
+    const errors = results
+      .filter((result) => result.status === 'rejected')
+      .map((result) => result.reason);
+
+    for (const error of errors) {
+      console.error('Database pool shutdown failed:', error);
+    }
+
+    if (errors.length > 0) {
       process.exitCode = 1;
     }
   });

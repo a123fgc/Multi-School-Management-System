@@ -6,10 +6,12 @@ import { authorize } from '../middleware/authorize.js';
 import { schoolIdParamsSchema } from '../modules/auth/auth.schema.js';
 import { validate } from '../middleware/validate.js';
 import { tenantResolver } from '../middleware/tenantResolver.js';
+import superAdminRoutes from '../modules/super-admin/super-admin.routes.js';
 
 const router = Router();
 
 router.use('/auth', authRoutes);
+router.use('/super-admin', superAdminRoutes);
 router.get(
   '/schools/:schoolId/context',
   authenticate,

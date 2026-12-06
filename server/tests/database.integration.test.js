@@ -58,12 +58,19 @@ test('provisions the platform and two isolated school databases', { skip: !enabl
     directory: platformMigrationsDirectory,
     scope: platformResult.databaseName,
   });
-  assert.ok(platformMigrations.applied.length + platformMigrations.upToDate >= 4);
+  assert.ok(platformMigrations.applied.length + platformMigrations.upToDate >= 6);
   const platformTables = await platformPool.query(
     "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
   );
   const platformTableNames = new Set(platformTables.rows.map((row) => row.table_name));
-  for (const tableName of ['_migrations', 'platform_users', 'schools', 'school_admins', 'platform_audit_logs']) {
+  for (const tableName of [
+    '_migrations',
+    'platform_users',
+    'schools',
+    'school_admins',
+    'platform_audit_logs',
+    'platform_settings',
+  ]) {
     assert.ok(platformTableNames.has(tableName), `Missing platform table: ${tableName}`);
   }
 

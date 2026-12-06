@@ -3,8 +3,8 @@
 A multi-tenant school management platform developed in 12 sequential phases.
 Phases 01 and 02 establish the development environment, PostgreSQL platform
 and tenant databases, and migration tooling. Phase 03 adds the authentication
-API and authorization middleware. Later application features are intentionally
-not included yet.
+API and authorization middleware. Phase 04 adds the Super Admin panel and
+platform management APIs. Tenant provisioning remains part of Phase 05.
 
 ## Requirements
 
@@ -36,7 +36,17 @@ not included yet.
    npm run db:migrate:platform
    ```
 
-5. Create/migrate an individual tenant database and start both services:
+5. Set `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in
+   the current terminal session, then create the initial platform account:
+
+   ```sh
+   npm run db:create-super-admin
+   ```
+
+   The bootstrap command only works while the platform has no Super Admin.
+   Do not save the password in the repository or a committed environment file.
+
+6. Create/migrate an individual tenant database and start both services:
 
    ```sh
    npm run db:migrate:tenant -- --school-code NORTH-01
@@ -54,8 +64,9 @@ npm run dev:client
 ```
 
 `npm run build` creates the frontend production build. `npm test` runs the
-server's automated tests. See [docs/API.md](docs/API.md) and
-[docs/RBAC.md](docs/RBAC.md) for the Phase 03 API and access rules, and
+server's automated tests. See [docs/API.md](docs/API.md) for the Phase 03
+authentication and Phase 04 Super Admin APIs, [docs/RBAC.md](docs/RBAC.md) for
+access rules, and
 [docs/DATABASE.md](docs/DATABASE.md) for migration and database test instructions.
 
 ## Health check

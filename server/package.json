@@ -7,9 +7,10 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "test": "node --test",
+    "db:create-super-admin": "node scripts/create-super-admin.js",
     "db:migrate:platform": "node scripts/migrate-platform.js",
     "db:migrate:tenant": "node scripts/migrate-tenants.js",
-    "test:database-integration": "node --test tests/database.integration.test.js"
+    "test:database-integration": "node --test tests/database.integration.test.js tests/super-admin.integration.test.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",

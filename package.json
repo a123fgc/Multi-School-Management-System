@@ -13,6 +13,7 @@
     "build": "npm run build --workspace=client",
     "start": "npm run start --workspace=server",
     "test": "npm test --workspace=server",
+    "db:create-super-admin": "npm run db:create-super-admin --workspace=server",
     "db:migrate:platform": "npm run db:migrate:platform --workspace=server",
     "db:migrate:tenant": "npm run db:migrate:tenant --workspace=server --",
     "test:database-integration": "npm run test:database-integration --workspace=server"

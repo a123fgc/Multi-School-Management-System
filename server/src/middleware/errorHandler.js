@@ -27,6 +27,14 @@ export function errorHandler(error, _request, response, next) {
     return;
   }
 
+  if (error.code === '23514' && error.constraint === 'schools_maximum_count') {
+    response.status(409).json({
+      error: 'SCHOOL_LIMIT_REACHED',
+      message: 'The configured platform school limit has been reached.',
+    });
+    return;
+  }
+
   console.error('Unhandled request error:', error);
   response.status(500).json({
     error: 'INTERNAL_SERVER_ERROR',

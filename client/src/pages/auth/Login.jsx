@@ -18,6 +18,10 @@ export default function LoginPage() {
     setBusy(true);
     try {
       const user = await login({ email, password });
+      if (user.role === 'admin') {
+        navigate('/admin/schools', { replace: true });
+        return;
+      }
       if (user.role !== 'super_admin') {
         navigate('/unauthorized', { replace: true });
         return;
@@ -41,7 +45,7 @@ export default function LoginPage() {
           <span className="login-icon"><LockKeyhole size={19} /></span>
           <p className="eyebrow-label">PLATFORM ACCESS</p>
           <h1>Welcome back</h1>
-          <p>Sign in with your Super Admin platform account.</p>
+          <p>Sign in with your Super Admin or assigned platform admin account.</p>
         </div>
         <form className="form-stack" onSubmit={handleSubmit}>
           <label className="field">

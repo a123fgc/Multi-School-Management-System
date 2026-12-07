@@ -64,6 +64,19 @@ record. The configured administration role must have permission to drop the
 tenant database. A database-drop failure leaves the school inactive and
 audited so an operator can fix the cause and retry.
 
+School creation is also a Super Admin operation. The API generates a
+collision-resistant code from the school name, provisions a fresh tenant
+database, runs the tenant migrations, and optionally creates the first
+principal. It then inserts the platform school, admin assignment, and audit
+record in one platform transaction. Provisioning is serialized by database
+name; on failure the API closes its temporary tenant pool and drops only the
+database it created. If cleanup itself fails, the API reports that explicitly
+so an operator can remove the orphaned database safely.
+
+Platform admins can list their active assignments and open a school context.
+The context resolver rechecks the assignment and school status against the
+platform database before selecting the corresponding tenant pool.
+
 ## Database verification
 
 Unit tests for name validation, migration ordering/checksums/rollback,

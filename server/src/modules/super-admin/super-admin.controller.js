@@ -40,6 +40,9 @@ export function createSuperAdminController(service = superAdminService) {
     listSchools: asyncHandler(async (request, response) => {
       response.json(await service.listSchools(request.query));
     }),
+    createSchool: asyncHandler(async (request, response) => {
+      response.status(201).json(await service.createSchool(request.body, actor(request)));
+    }),
     setSchoolActive: asyncHandler(async (request, response) => {
       response.json(await service.setSchoolActive(
         request.params.schoolId,

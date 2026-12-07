@@ -50,6 +50,8 @@ request also rechecks that the account and school are active.
 - `GET /schools/:schoolId/context` — checks current school status and the
   caller's school authorization, then queries that tenant database. Platform
   super admins cannot access tenant databases through this route.
+- `GET /admin/schools` — returns the active schools assigned to the signed-in
+  platform admin.
 
 Send access tokens using `Authorization: Bearer <accessToken>`.
 
@@ -93,6 +95,13 @@ List endpoints accept `page`, `pageSize` (maximum 100), `q`, and `status`
 - `PATCH /admins/:adminId/status` — `{ "isActive": true|false }`.
 - `DELETE /admins/:adminId` — `{ "confirmationEmail": "<current admin email>" }`.
 - `GET /schools` — list/search registered schools and assignment counts.
+- `POST /schools` — create a school with `{ "name", "adminId", "email?",
+  "phone?", "address?", "principal?" }`. The optional `principal` object
+  contains `email`, `fullName`, `password`, and optional `phone`. The server
+  generates a unique school code, creates a tenant database, runs all tenant
+  migrations, optionally creates the first principal, then registers and
+  assigns the school in one platform transaction. On failure it drops only
+  the tenant database created for that request.
 - `PATCH /schools/:schoolId/status` — `{ "isActive": true|false }`.
 - `DELETE /schools/:schoolId` — `{ "confirmationCode": "<school code>" }`.
   The service deactivates the school, closes its local tenant pool, drops its
@@ -109,6 +118,12 @@ Platform mutations write audit records in the same transaction as the change,
 except for multi-step school deletion, which records start, failure, and
 completion events separately. The platform database trigger also enforces the
 school limit for future school-registration code paths.
+
+Platform admins can switch between their assigned schools in the admin
+workspace. The context request resolves the selected school through the
+platform database and checks the assignment before returning a tenant pool
+connection status; clients must continue to identify the school on tenant API
+requests so authorization and pool selection are repeated server-side.
 
 To bootstrap the first Super Admin after applying platform migrations, set
 `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in the

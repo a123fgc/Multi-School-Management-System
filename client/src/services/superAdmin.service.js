@@ -25,6 +25,9 @@ export const superAdminService = {
   async listSchools(params) {
     return (await api.get('/super-admin/schools', { params })).data;
   },
+  async createSchool(input) {
+    return (await api.post('/super-admin/schools', input)).data;
+  },
   async setSchoolActive(id, isActive) {
     return (await api.patch(`/super-admin/schools/${id}/status`, { isActive })).data;
   },

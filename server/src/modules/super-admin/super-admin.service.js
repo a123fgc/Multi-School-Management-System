@@ -1,7 +1,29 @@
+import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../../config/env.js';
+import { createDatabasePool } from '../../config/database.js';
+import { ensureTenantDatabase } from '../../database/databaseProvisioner.js';
+import { runMigrations, tenantMigrationsDirectory } from '../../database/migrationRunner.js';
+import { tenantDatabaseNameFromSchoolCode } from '../../database/tenantPoolManager.js';
 import { AuthError } from '../../utils/authError.js';
 import { superAdminRepository } from './super-admin.repository.js';
+
+function schoolCodeFromName(name) {
+  const slug = name.normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 35)
+    .replace(/-$/g, '') || 'SCHOOL';
+  return `${slug}-${randomBytes(8).toString('hex').toUpperCase()}`;
+}
+
+function isSchoolCodeConflict(error) {
+  return error.code === '23505'
+    && ['schools_school_code_lower_unique', 'schools_school_code_key', 'schools_database_name_key']
+      .includes(error.constraint);
+}
 
 function actorDetails(user, ipAddress) {
   return {
@@ -21,9 +43,17 @@ export class SuperAdminService {
   constructor({
     repository = superAdminRepository,
     bcryptRounds = env.auth.bcryptRounds,
+    ensureTenantDatabaseFn = ensureTenantDatabase,
+    createPool = createDatabasePool,
+    runMigrationsFn = runMigrations,
+    tenantMigrationsPath = tenantMigrationsDirectory,
   } = {}) {
     this.repository = repository;
     this.bcryptRounds = bcryptRounds;
+    this.ensureTenantDatabase = ensureTenantDatabaseFn;
+    this.createPool = createPool;
+    this.runMigrations = runMigrationsFn;
+    this.tenantMigrationsPath = tenantMigrationsPath;
   }
 
   getDashboard() {
@@ -108,6 +138,114 @@ export class SuperAdminService {
 
   listSchools(filters) {
     return this.repository.listSchools(filters);
+  }
+
+  async createSchool(input, actor) {
+    const principal = input.principal
+      ? {
+        ...input.principal,
+        passwordHash: await bcrypt.hash(input.principal.password, this.bcryptRounds),
+      }
+      : null;
+    const auditActor = actorDetails(actor.user, actor.ipAddress);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const schoolCode = schoolCodeFromName(input.name);
+      if (await this.repository.schoolCodeExists(schoolCode)) {
+        continue;
+      }
+
+      const databaseName = tenantDatabaseNameFromSchoolCode(schoolCode);
+      try {
+        const result = await this.repository.withTenantProvisioningLock(
+          databaseName,
+          async (administrationClient) => {
+            const provisioned = await this.ensureTenantDatabase(schoolCode);
+            if (!provisioned.created) {
+              return null;
+            }
+
+            let tenantPool;
+            try {
+              tenantPool = this.createPool(databaseName);
+              await this.runMigrations(tenantPool, {
+                directory: this.tenantMigrationsPath,
+                scope: databaseName,
+              });
+
+              const createdPrincipal = principal
+                ? await this.repository.createInitialPrincipal(tenantPool, principal)
+                : null;
+              await tenantPool.end();
+              tenantPool = null;
+
+              const school = await this.repository.createSchool({
+                name: input.name,
+                address: input.address,
+                phone: input.phone,
+                email: input.email,
+                adminId: input.adminId,
+                schoolCode,
+                databaseName,
+                principalCreated: Boolean(principal),
+              }, auditActor);
+              if (school.invalidAdmin) {
+                throw new AuthError(
+                  'Choose an active platform admin before creating a school.',
+                  400,
+                  'ADMIN_NOT_ASSIGNABLE',
+                );
+              }
+              return { ...school, principal: createdPrincipal };
+            } catch (error) {
+              const cleanupErrors = [];
+              if (tenantPool) {
+                try {
+                  await tenantPool.end();
+                } catch (cleanupError) {
+                  cleanupErrors.push(cleanupError);
+                }
+              }
+              try {
+                await this.repository.dropSchoolDatabase(databaseName, administrationClient);
+              } catch (cleanupError) {
+                cleanupErrors.push(cleanupError);
+              }
+              if (cleanupErrors.length > 0) {
+                console.error('School provisioning cleanup failed:', {
+                  databaseName,
+                  originalError: error.code ?? error.message,
+                  cleanupErrors: cleanupErrors.map((cleanupError) => (
+                    cleanupError.code ?? cleanupError.message
+                  )),
+                });
+                throw new AuthError(
+                  'School setup failed and automatic database cleanup could not be completed. Contact the platform administrator.',
+                  503,
+                  'SCHOOL_PROVISIONING_CLEANUP_FAILED',
+                );
+              }
+              throw error;
+            }
+          },
+        );
+
+        if (result) {
+          return result;
+        }
+      } catch (error) {
+        if (isSchoolCodeConflict(error)) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    throw new AuthError(
+      'A unique school code could not be generated. Please retry.',
+      503,
+      'SCHOOL_CODE_GENERATION_FAILED',
+    );
   }
 
   async setSchoolActive(schoolId, isActive, actor) {

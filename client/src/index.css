@@ -1453,6 +1453,99 @@ p {
   font-weight: 400;
 }
 
+.field textarea {
+  width: 100%;
+  min-height: 74px;
+  resize: vertical;
+  padding: 10px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  color: #334155;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.field textarea:focus {
+  border-color: #93c5fd;
+  outline: 3px solid rgba(37, 99, 235, 0.1);
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #334155;
+  font-size: 12px;
+}
+
+.checkbox-field input {
+  accent-color: var(--color-primary);
+}
+
+.modal-large {
+  width: min(100%, 680px);
+}
+
+.school-switcher-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  padding: 0 20px 20px;
+}
+
+.school-switcher-card {
+  display: grid;
+  gap: 17px;
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 11px;
+  background: #fff;
+}
+
+.school-switcher-card-active {
+  border-color: #93c5fd;
+  background: #f8fbff;
+}
+
+.school-switcher-card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.school-switcher-card-heading .brand-mark {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+}
+
+.school-switcher-card-heading h3 {
+  overflow: hidden;
+  color: #172033;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.school-switcher-card-heading p {
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.school-switcher-card .button {
+  justify-content: center;
+}
+
 .field small {
   color: #94a3b8;
   font-size: 10px;
@@ -1923,6 +2016,10 @@ p {
 }
 
 @media (max-width: 520px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
   .stats-grid {
     grid-template-columns: 1fr 1fr;
     gap: 9px;

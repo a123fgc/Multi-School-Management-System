@@ -342,6 +342,105 @@ export class SuperAdminRepository {
     };
   }
 
+  async schoolCodeExists(schoolCode) {
+    const result = await this.platformPool.query(
+      'SELECT 1 FROM schools WHERE lower(school_code) = lower($1)',
+      [schoolCode],
+    );
+    return result.rowCount > 0;
+  }
+
+  async createSchool(input, actor) {
+    return transaction(this.platformPool, async (client) => {
+      const admin = await client.query(
+        `SELECT id FROM platform_users
+         WHERE id = $1 AND role = 'admin' AND is_active = true
+         FOR KEY SHARE`,
+        [input.adminId],
+      );
+      if (!admin.rows[0]) {
+        return { invalidAdmin: true };
+      }
+
+      const result = await client.query(
+        `INSERT INTO schools (name, school_code, database_name, address, phone, email)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, name, school_code, address, phone, email,
+                   is_active, created_at, updated_at`,
+        [
+          input.name,
+          input.schoolCode,
+          input.databaseName,
+          input.address ?? null,
+          input.phone ?? null,
+          input.email ?? null,
+        ],
+      );
+      const school = mapSchool(result.rows[0]);
+      await client.query(
+        `INSERT INTO school_admins (school_id, admin_id, assigned_by)
+         VALUES ($1, $2, $3)`,
+        [school.id, input.adminId, actor.actorId],
+      );
+      await writeAudit(client, {
+        ...actor,
+        schoolId: school.id,
+        action: 'school.created',
+        resourceType: 'school',
+        resourceId: school.id,
+        details: {
+          name: school.name,
+          schoolCode: school.schoolCode,
+          adminId: input.adminId,
+          principalCreated: input.principalCreated,
+        },
+      });
+      return { ...school, adminId: input.adminId, adminCount: 1 };
+    });
+  }
+
+  async createInitialPrincipal(tenantPool, principal) {
+    return transaction(tenantPool, async (client) => {
+      const result = await client.query(
+        `INSERT INTO users (email, password_hash, full_name, role)
+         VALUES ($1, $2, $3, 'principal')
+         RETURNING id, email, full_name, role`,
+        [principal.email, principal.passwordHash, principal.fullName],
+      );
+      await client.query(
+        `INSERT INTO principal_profiles (user_id, phone)
+         VALUES ($1, $2)`,
+        [result.rows[0].id, principal.phone ?? null],
+      );
+      return {
+        id: result.rows[0].id,
+        email: result.rows[0].email,
+        fullName: result.rows[0].full_name,
+        role: result.rows[0].role,
+      };
+    });
+  }
+
+  async withTenantProvisioningLock(databaseName, operation) {
+    const safeName = validateTenantDatabaseName(databaseName);
+    const client = await this.adminPool.connect();
+    const lockKey = `school-management:tenant-provisioning:${safeName}`;
+    let lockAcquired = false;
+    try {
+      await client.query('SELECT pg_advisory_lock(hashtext($1))', [lockKey]);
+      lockAcquired = true;
+      return await operation(client);
+    } finally {
+      try {
+        if (lockAcquired) {
+          await client.query('SELECT pg_advisory_unlock(hashtext($1))', [lockKey]);
+        }
+      } finally {
+        client.release();
+      }
+    }
+  }
+
   async setSchoolActive(schoolId, isActive, actor) {
     return this.withSchoolDeletionLock(schoolId, () => transaction(this.platformPool, async (client) => {
       const result = await client.query(

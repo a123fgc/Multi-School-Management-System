@@ -10,6 +10,7 @@ import {
   auditQuerySchema,
   createAdminSchema,
   createAssignmentSchema,
+  createSchoolSchema,
   deleteAdminSchema,
   deleteSchoolSchema,
   listQuerySchema,
@@ -47,6 +48,7 @@ router.delete(
 );
 
 router.get('/schools', validate(listQuerySchema, 'query'), superAdminController.listSchools);
+router.post('/schools', validate(createSchoolSchema), superAdminController.createSchool);
 router.patch(
   '/schools/:schoolId/status',
   validate(schoolParamsSchema, 'params'),

@@ -12,5 +12,7 @@ export default function RoleRedirect() {
   }
   return user.role === 'super_admin'
     ? <Navigate to="/super-admin" replace />
+    : user.role === 'admin'
+      ? <Navigate to="/admin/schools" replace />
     : <Navigate to="/unauthorized" replace />;
 }

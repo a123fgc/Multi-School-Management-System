@@ -37,6 +37,22 @@ export const createAdminSchema = z.object({
   password,
 }).strict();
 
+const phone = z.string().trim().max(32).optional();
+
+export const createSchoolSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  address: z.string().trim().max(500).optional(),
+  phone,
+  email: email.optional(),
+  adminId: uuid,
+  principal: z.object({
+    email,
+    fullName,
+    password,
+    phone,
+  }).strict().optional(),
+}).strict();
+
 export const updateAdminSchema = z.object({
   email: email.optional(),
   fullName: fullName.optional(),

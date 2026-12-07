@@ -241,6 +241,7 @@ Phase 04 implementation record:
   tenant database provisioning/migration, rollback, and admin school switching.
 
 Phase 05 — School Creation & Tenant Management
+Status: Implemented; live PostgreSQL integration verification remains opt-in
 
 Goal: Make the multi-school architecture functional.
 
@@ -260,6 +261,20 @@ Deliverables:
 - Admin can manage multiple schools.
 - Each school gets its own database.
 Testing: Create School A and School B and verify separate database records.
+
+Phase 05 implementation record:
+- Implemented: Super Admin school creation with generated collision-resistant
+  codes, tenant database provisioning and migrations, transactional platform
+  registration/admin assignment/auditing, optional first-principal creation,
+  rollback cleanup, and a platform-admin assigned-school switcher that
+  resolves and validates each tenant context.
+- Tests: focused unit coverage verifies provisioning order and cleanup after
+  migration failure. An opt-in PostgreSQL integration test creates two schools,
+  verifies their separate tenant databases and migrated tables, and confirms a
+  tenant setting written in School A is absent from School B.
+- Verification limitation: the live integration test requires PostgreSQL
+  credentials with `CREATEDB` and database-drop permissions and runs only when
+  `SMS_RUN_DATABASE_INTEGRATION_TESTS=1` is set.
 
 Phase 06 — Principal, Teacher & Student Management
 

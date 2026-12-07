@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Info, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
+import { Plus, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
 import DataTable from '../../components/common/DataTable.jsx';
+import Modal from '../../components/common/Modal.jsx';
 import PageIntro from '../../components/common/PageIntro.jsx';
 import Pagination from '../../components/common/Pagination.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
@@ -10,6 +11,18 @@ import { formatDate, formatNumber } from '../../utils/format.js';
 import { getApiErrorMessage, superAdminService } from '../../services/superAdmin.service.js';
 
 const pageSize = 20;
+const emptySchoolForm = {
+  name: '',
+  email: '',
+  phone: '',
+  address: '',
+  adminId: '',
+  principalEnabled: false,
+  principalFullName: '',
+  principalEmail: '',
+  principalPassword: '',
+  principalPhone: '',
+};
 
 export default function SchoolsPage() {
   const { notify } = useToast();
@@ -22,6 +35,12 @@ export default function SchoolsPage() {
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
   const [busyId, setBusyId] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [admins, setAdmins] = useState([]);
+  const [adminsError, setAdminsError] = useState('');
+  const [schoolForm, setSchoolForm] = useState(emptySchoolForm);
+  const [formError, setFormError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,6 +57,32 @@ export default function SchoolsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!createOpen) {
+      return undefined;
+    }
+    let active = true;
+    superAdminService.listAdmins({ page: 1, pageSize: 100, status: 'active' })
+      .then((result) => {
+        if (active) {
+          setAdmins(result.items);
+          setSchoolForm((formValue) => ({
+            ...formValue,
+            adminId: formValue.adminId || result.items[0]?.id || '',
+          }));
+          setAdminsError('');
+        }
+      })
+      .catch((requestError) => {
+        if (active) {
+          setAdminsError(getApiErrorMessage(requestError, 'Active admins could not be loaded.'));
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [createOpen]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -85,6 +130,56 @@ export default function SchoolsPage() {
     }
   }
 
+  function openCreate() {
+    setSchoolForm(emptySchoolForm);
+    setAdmins([]);
+    setAdminsError('');
+    setFormError('');
+    setCreateOpen(true);
+  }
+
+  async function handleCreate(event) {
+    event.preventDefault();
+    setSaving(true);
+    setFormError('');
+    const input = {
+      name: schoolForm.name.trim(),
+      adminId: schoolForm.adminId,
+    };
+    for (const field of ['email', 'phone', 'address']) {
+      const value = schoolForm[field].trim();
+      if (value) {
+        input[field] = value;
+      }
+    }
+    if (schoolForm.principalEnabled) {
+      input.principal = {
+        fullName: schoolForm.principalFullName.trim(),
+        email: schoolForm.principalEmail.trim(),
+        password: schoolForm.principalPassword,
+      };
+      if (schoolForm.principalPhone.trim()) {
+        input.principal.phone = schoolForm.principalPhone.trim();
+      }
+    }
+    try {
+      const school = await superAdminService.createSchool(input);
+      notify(`School created. School code: ${school.schoolCode}`);
+      setCreateOpen(false);
+      setSchoolForm(emptySchoolForm);
+      setPage(1);
+      await load();
+    } catch (requestError) {
+      setFormError(getApiErrorMessage(requestError, 'School creation failed.'));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function updateSchoolForm(field, value) {
+    setSchoolForm((current) => ({ ...current, [field]: value }));
+  }
+
   const columns = [
     { key: 'name', label: 'School', render: (school) => <div className="table-person"><strong>{school.name}</strong><span>{school.schoolCode}</span></div> },
     { key: 'email', label: 'Contact', render: (school) => <div className="table-person"><span>{school.email || '—'}</span><span>{school.phone || 'No phone'}</span></div> },
@@ -114,8 +209,8 @@ export default function SchoolsPage() {
         eyebrow="SCHOOL DIRECTORY"
         title="Schools"
         description="Review school status, platform assignments, and registration details."
+        action={<button className="button button-primary" onClick={openCreate}><Plus size={17} /> Create school</button>}
       />
-      <div className="notice-banner"><Info size={17} /><span>School provisioning is handled in Phase 05. This panel manages registered schools and their platform access.</span></div>
       {error && <div className="inline-error" role="alert"><span>{error}</span><button className="button button-secondary" onClick={load}>Retry</button></div>}
 
       <div className="panel list-panel">
@@ -136,6 +231,82 @@ export default function SchoolsPage() {
         <DataTable columns={columns} rows={data.items} loading={loading} emptyTitle="No schools found" emptyDescription="Registered schools will appear here." />
         <Pagination page={page} pageSize={pageSize} total={data.total} onPageChange={setPage} />
       </div>
+
+      <Modal
+        open={createOpen}
+        title="Create school"
+        description="A unique school code and isolated PostgreSQL database will be provisioned automatically."
+        onClose={() => !saving && setCreateOpen(false)}
+        size="large"
+      >
+        <form className="modal-form" onSubmit={handleCreate}>
+          <label className="field">
+            <span>School name</span>
+            <input required minLength={2} maxLength={160} value={schoolForm.name} onChange={(event) => updateSchoolForm('name', event.target.value)} />
+          </label>
+          <div className="form-grid">
+            <label className="field">
+              <span>Contact email <small>Optional</small></span>
+              <input type="email" maxLength={254} value={schoolForm.email} onChange={(event) => updateSchoolForm('email', event.target.value)} />
+            </label>
+            <label className="field">
+              <span>Phone <small>Optional</small></span>
+              <input maxLength={32} value={schoolForm.phone} onChange={(event) => updateSchoolForm('phone', event.target.value)} />
+            </label>
+          </div>
+          <label className="field">
+            <span>Address <small>Optional</small></span>
+            <textarea rows="2" maxLength={500} value={schoolForm.address} onChange={(event) => updateSchoolForm('address', event.target.value)} />
+          </label>
+          <label className="field">
+            <span>Assign platform admin</span>
+            <select required value={schoolForm.adminId} onChange={(event) => updateSchoolForm('adminId', event.target.value)} disabled={admins.length === 0}>
+              {admins.length === 0 && <option value="">No active admins available</option>}
+              {admins.map((admin) => <option key={admin.id} value={admin.id}>{admin.fullName} ({admin.email})</option>)}
+            </select>
+          </label>
+          {adminsError && <p className="form-error" role="alert">{adminsError}</p>}
+          <label className="checkbox-field">
+            <input
+              type="checkbox"
+              checked={schoolForm.principalEnabled}
+              onChange={(event) => updateSchoolForm('principalEnabled', event.target.checked)}
+            />
+            <span>Create the first principal account</span>
+          </label>
+          {schoolForm.principalEnabled && (
+            <>
+              <div className="form-grid">
+                <label className="field">
+                  <span>Principal full name</span>
+                  <input required minLength={2} maxLength={120} value={schoolForm.principalFullName} onChange={(event) => updateSchoolForm('principalFullName', event.target.value)} />
+                </label>
+                <label className="field">
+                  <span>Principal email</span>
+                  <input required type="email" maxLength={254} value={schoolForm.principalEmail} onChange={(event) => updateSchoolForm('principalEmail', event.target.value)} />
+                </label>
+              </div>
+              <div className="form-grid">
+                <label className="field">
+                  <span>Temporary password</span>
+                  <input required type="password" minLength={12} maxLength={72} value={schoolForm.principalPassword} onChange={(event) => updateSchoolForm('principalPassword', event.target.value)} />
+                </label>
+                <label className="field">
+                  <span>Phone <small>Optional</small></span>
+                  <input maxLength={32} value={schoolForm.principalPhone} onChange={(event) => updateSchoolForm('principalPhone', event.target.value)} />
+                </label>
+              </div>
+            </>
+          )}
+          {formError && <p className="form-error" role="alert">{formError}</p>}
+          <div className="modal-actions">
+            <button type="button" className="button button-secondary" onClick={() => setCreateOpen(false)} disabled={saving}>Cancel</button>
+            <button type="submit" className="button button-primary" disabled={saving || admins.length === 0}>
+              {saving ? 'Provisioning…' : 'Create school'}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <ConfirmDialog
         open={Boolean(selected)}

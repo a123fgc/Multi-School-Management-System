@@ -7,11 +7,13 @@ import { schoolIdParamsSchema } from '../modules/auth/auth.schema.js';
 import { validate } from '../middleware/validate.js';
 import { tenantResolver } from '../middleware/tenantResolver.js';
 import superAdminRoutes from '../modules/super-admin/super-admin.routes.js';
+import adminRoutes from '../modules/admin/admin.routes.js';
 
 const router = Router();
 
 router.use('/auth', authRoutes);
 router.use('/super-admin', superAdminRoutes);
+router.use('/admin', adminRoutes);
 router.get(
   '/schools/:schoolId/context',
   authenticate,

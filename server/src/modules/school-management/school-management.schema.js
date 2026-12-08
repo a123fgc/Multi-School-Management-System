@@ -243,6 +243,8 @@ export const principalPermissionsSchema = z.object({
   manageStudents: z.boolean().optional(),
   manageAcademics: z.boolean().optional(),
   manageEnrollments: z.boolean().optional(),
+  manageFees: z.boolean().optional(),
+  manageAnnouncements: z.boolean().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, {
   message: 'At least one principal permission must be provided.',
 });

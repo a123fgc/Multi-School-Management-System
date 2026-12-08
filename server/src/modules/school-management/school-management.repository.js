@@ -3,6 +3,8 @@ const DEFAULT_PRINCIPAL_PERMISSIONS = {
   manageStudents: false,
   manageAcademics: false,
   manageEnrollments: false,
+  manageFees: false,
+  manageAnnouncements: false,
 };
 
 const userModels = {

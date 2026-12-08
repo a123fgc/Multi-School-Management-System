@@ -21,6 +21,10 @@ const AdminSubjectsPage = lazy(() => import('../pages/admin/Subjects.jsx'));
 const AdminTeachersPage = lazy(() => import('../pages/admin/Teachers.jsx'));
 const AdminTimetablePage = lazy(() => import('../pages/admin/Timetable.jsx'));
 const AdminSettingsPage = lazy(() => import('../pages/admin/Settings.jsx'));
+const AdminAnnouncementsPage = lazy(() => import('../pages/admin/Announcements.jsx'));
+const AdminReportsPage = lazy(() => import('../pages/admin/Reports.jsx'));
+const AdminDashboardPage = lazy(() => import('../pages/admin/Dashboard.jsx'));
+const TenantAuditLogsPage = lazy(() => import('../pages/admin/AuditLogs.jsx'));
 const AssignmentsPage = lazy(() => import('../pages/super-admin/Assignments.jsx'));
 const AuditLogsPage = lazy(() => import('../pages/super-admin/AuditLogs.jsx'));
 const DashboardPage = lazy(() => import('../pages/super-admin/Dashboard.jsx'));
@@ -29,6 +33,12 @@ const SchoolsPage = lazy(() => import('../pages/super-admin/Schools.jsx'));
 const SettingsPage = lazy(() => import('../pages/super-admin/Settings.jsx'));
 const UnauthorizedPage = lazy(() => import('../pages/Unauthorized.jsx'));
 const ClassroomPage = lazy(() => import('../pages/classroom/ClassroomPage.jsx'));
+const FeesPage = lazy(() => import('../pages/fees/Fees.jsx'));
+const PrincipalAnnouncementsPage = lazy(() => import('../pages/principal/Announcements.jsx'));
+const PrincipalReportsPage = lazy(() => import('../pages/principal/Reports.jsx'));
+const PrincipalDashboardPage = lazy(() => import('../pages/principal/Dashboard.jsx'));
+const TeacherAnnouncementsPage = lazy(() => import('../pages/teacher/Announcements.jsx'));
+const StudentAnnouncementsPage = lazy(() => import('../pages/student/Announcements.jsx'));
 
 export default function AppRoutes() {
   return (
@@ -57,6 +67,7 @@ export default function AppRoutes() {
           )}
         >
           <Route index element={<Navigate to="schools" replace />} />
+          <Route path="dashboard" element={<AdminDashboardPage />} />
           <Route path="schools" element={<AdminSchoolsPage />} />
           <Route path="principals" element={<AdminPrincipalsPage />} />
           <Route path="teachers" element={<AdminTeachersPage />} />
@@ -69,23 +80,30 @@ export default function AppRoutes() {
           <Route path="timetable" element={<AdminTimetablePage />} />
           <Route path="enrollments" element={<AdminEnrollmentsPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />
+          <Route path="announcements" element={<AdminAnnouncementsPage />} />
+          <Route path="reports" element={<AdminReportsPage />} />
+          <Route path="audit-logs" element={<TenantAuditLogsPage />} />
           <Route path="attendance" element={<ClassroomPage resource="attendance" />} />
           <Route path="teacher-attendance" element={<ClassroomPage resource="teacher-attendance" />} />
           <Route path="homework" element={<ClassroomPage resource="homework" />} />
           <Route path="exams" element={<ClassroomPage resource="exams" />} />
           <Route path="marks" element={<ClassroomPage resource="marks" />} />
           <Route path="results" element={<ClassroomPage resource="results" />} />
+          <Route path="fees" element={<FeesPage />} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allowedRoles={['principal']} />}>
         <Route path="/principal" element={<RoleLayout role="principal" />}>
           <Route index element={<Navigate to="dashboard" replace />} />
-          <Route path="dashboard" element={<ClassroomPage resource="dashboard" />} />
+          <Route path="dashboard" element={<PrincipalDashboardPage />} />
           <Route path="attendance" element={<ClassroomPage resource="attendance" />} />
           <Route path="teacher-attendance" element={<ClassroomPage resource="teacher-attendance" />} />
           <Route path="homework" element={<ClassroomPage resource="homework" />} />
           <Route path="exams" element={<ClassroomPage resource="exams" />} />
           <Route path="results" element={<ClassroomPage resource="results" />} />
+          <Route path="fees" element={<FeesPage />} />
+          <Route path="announcements" element={<PrincipalAnnouncementsPage />} />
+          <Route path="reports" element={<PrincipalReportsPage />} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allowedRoles={['teacher']} />}>
@@ -97,6 +115,7 @@ export default function AppRoutes() {
           <Route path="homework" element={<ClassroomPage resource="homework" />} />
           <Route path="exams" element={<ClassroomPage resource="exams" />} />
           <Route path="marks" element={<ClassroomPage resource="marks" />} />
+          <Route path="announcements" element={<TeacherAnnouncementsPage />} />
         </Route>
       </Route>
       <Route element={<ProtectedRoute allowedRoles={['student']} />}>
@@ -107,6 +126,7 @@ export default function AppRoutes() {
           <Route path="homework" element={<ClassroomPage resource="homework" />} />
           <Route path="exams" element={<ClassroomPage resource="exams" />} />
           <Route path="results" element={<ClassroomPage resource="results" />} />
+          <Route path="announcements" element={<StudentAnnouncementsPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -145,7 +145,8 @@ corresponding permission in its settings.
   in the current academic session and selected class/section in one transaction.
 - `GET|PATCH /settings/principal-permissions` — read/update
   `manageTeachers`, `manageStudents`, `manageAcademics`, and
-  `manageEnrollments`. All permissions default to `false`.
+  `manageEnrollments`, `manageFees`, and `manageAnnouncements`. All
+  permissions default to `false`.
 - `GET|POST /academic-sessions`; `PATCH|DELETE /academic-sessions/:sessionId`;
   `PATCH /academic-sessions/:sessionId/current` — manage school sessions and
   select the current session. A partial unique index permits at most one.
@@ -196,6 +197,74 @@ school's tenant database.
 Lists accept `page` and `pageSize` (maximum 100). Date filters use
 `YYYY-MM-DD`; attendance status values are `present`, `absent`, `late`, or
 `excused`, and teacher attendance additionally supports `leave`.
+
+## Fees and financial management API (Phase 09)
+
+All endpoints are prefixed with `/api/schools/:schoolId/fees` and use the
+selected school's tenant database. Platform admins can manage assigned
+schools; principals need the `manageFees` permission, which is disabled by
+default and configured in the admin's Principal permissions page.
+
+- `GET|POST /structures` — list/create a fee structure for an academic
+  session, optionally limited to a class. `PATCH|DELETE /structures/:structureId`
+  updates or removes a structure; structures with generated fees cannot be
+  deleted. Updating a structure does not change already-generated fee amounts.
+- `GET /options` — list the academic sessions and classes available for fee
+  setup, under the same fee-management authorization.
+- `GET /eligible-students?feeStructureId=...` — list actively enrolled
+  students eligible for individual fee generation.
+- `POST /generate` — generate a fee for one eligible student.
+- `POST /generate/class` — generate fees for active students in a specified
+  class and structure session.
+- `POST /generate/bulk` — generate fees for all eligible active enrollments.
+  Generation is idempotent and skips existing student/structure pairs.
+- `GET /` — paginated fee records with `status` (`all`, `pending`, `partial`,
+  or `paid`), `sessionId`, `classId`, and `q` filters. Status and outstanding
+  amounts are derived from the stored due/paid amounts.
+- `POST /:feeId/payments` — record a cash, card, bank transfer, online, or
+  other payment with an optional transaction reference. Partial and full
+  payments are accepted; a payment above the locked outstanding balance is
+  rejected. `GET /:feeId/payments` returns that fee's payment history.
+- `GET /reports` — total billed, collected, outstanding, and grouped status
+  counts/amounts, optionally filtered by session and class.
+
+Monetary inputs allow at most two decimal places. Payment recording locks the
+student fee and updates its payment ledger and balance atomically.
+
+## Communication, reports, audit, and school settings API (Phase 10)
+
+All endpoints below are prefixed with `/api/schools/:schoolId` and use the
+requested school's tenant database after the platform admin assignment or
+school-user relationship is checked.
+
+- `GET /announcements` — paginated list. Principals, teachers, and students
+  receive only currently published announcements addressed to their role or
+  `all`; admins can also review drafts and expired announcements.
+- `POST /announcements`, `PATCH|DELETE /announcements/:announcementId`, and
+  `POST /announcements/:announcementId/publish|unpublish` — announcement
+  management. Principals require the default-deny `manageAnnouncements`
+  permission. Published records must be unpublished before editing/deleting.
+  Publishing atomically creates in-app notifications for active accounts in
+  the selected audience; unpublishing removes those notifications.
+- `GET /notifications/me` — list notifications belonging to the authenticated
+  principal, teacher, or student. `PATCH /notifications/:notificationId`
+  marks only the caller's notification read/unread; `POST
+  /notifications/read-all` marks only the caller's notifications read.
+- `GET /reports/options`, `/reports/overview`, `/reports/attendance`,
+  `/reports/classes`, and `/reports/academic` — school-level reporting for
+  admins and principals. Date ranges use `YYYY-MM-DD` and are limited to 366
+  days. Pending fee values in the overview are omitted unless the principal
+  has `manageFees`.
+- `GET /reports/pending-fees` — class-aggregated outstanding balances; a
+  principal requires `manageFees`.
+- `GET /audit-logs` — searchable tenant activity, admins only.
+- `GET|PATCH /settings` — school contact and regional settings, admins only.
+  The update accepts the defined contact, timezone, currency, and date-format
+  fields; arbitrary settings keys are not accepted.
+
+Announcement text is rendered as plain text. Notification reads are always
+scoped to the authenticated tenant user, and school activity changes are
+recorded in the tenant audit log.
 
 To bootstrap the first Super Admin after applying platform migrations, set
 `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in the

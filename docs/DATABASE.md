@@ -59,7 +59,9 @@ and payments, announcements, notifications, settings, and tenant audit logs.
 Tenant migration `019` adds local employee/admission ID sequences and secure
 default principal permissions. School-management operations use tenant-local
 transactions; account removal is deactivation, and referenced academic records
-are protected from deletion.
+are protected from deletion. Tenant migration `020` adds classroom query
+indexes and database triggers that prevent marks from exceeding an exam's
+maximum or lowering an exam maximum below marks already awarded.
 
 School deletion is a Super Admin operation. It first deactivates the platform
 record, closes the local tenant pool, drops the validated tenant database name

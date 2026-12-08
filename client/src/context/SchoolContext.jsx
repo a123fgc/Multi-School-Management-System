@@ -113,3 +113,7 @@ export function useSchool() {
   }
   return context;
 }
+
+export function useOptionalSchool() {
+  return useContext(SchoolContext);
+}

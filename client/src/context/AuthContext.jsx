@@ -58,6 +58,12 @@ export function AuthProvider({ children }) {
     return currentUser;
   }, []);
 
+  const loginSchool = useCallback(async (credentials) => {
+    const currentUser = await authService.loginSchool(credentials);
+    setUser(currentUser);
+    return currentUser;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authService.logout();
@@ -66,7 +72,13 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
+  const value = useMemo(() => ({
+    user,
+    loading,
+    login,
+    loginSchool,
+    logout,
+  }), [user, loading, login, loginSchool, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

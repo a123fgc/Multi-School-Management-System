@@ -3,6 +3,7 @@ import {
   BookOpen,
   Building2,
   CalendarDays,
+  ClipboardCheck,
   ChevronLeft,
   ClipboardList,
   GraduationCap,
@@ -10,6 +11,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  Trophy,
   UserRound,
   Users,
   X,
@@ -67,6 +69,25 @@ export default function AdminLayout() {
             ['/admin/principals', 'Principals', UserRound],
             ['/admin/teachers', 'Teachers', Users],
             ['/admin/students', 'Students', GraduationCap],
+          ].map(([to, label, Icon]) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) => `sidebar-link${isActive ? ' sidebar-link-active' : ''}`}
+            >
+              <Icon size={18} strokeWidth={1.8} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+          <div className="sidebar-section-label">CLASSROOM</div>
+          {[
+            ['/admin/attendance', 'Student attendance', ClipboardCheck],
+            ['/admin/teacher-attendance', 'Teacher attendance', Users],
+            ['/admin/homework', 'Homework', BookOpen],
+            ['/admin/exams', 'Examinations', CalendarDays],
+            ['/admin/marks', 'Marks entry', Trophy],
+            ['/admin/results', 'Student results', GraduationCap],
           ].map(([to, label, Icon]) => (
             <NavLink
               key={to}

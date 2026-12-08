@@ -10,9 +10,12 @@ export default function RoleRedirect() {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  return user.role === 'super_admin'
-    ? <Navigate to="/super-admin" replace />
-    : user.role === 'admin'
-      ? <Navigate to="/admin/schools" replace />
-    : <Navigate to="/unauthorized" replace />;
+  const destinations = {
+    super_admin: '/super-admin',
+    admin: '/admin/schools',
+    principal: '/principal/dashboard',
+    teacher: '/teacher/dashboard',
+    student: '/student/dashboard',
+  };
+  return <Navigate to={destinations[user.role] ?? '/unauthorized'} replace />;
 }

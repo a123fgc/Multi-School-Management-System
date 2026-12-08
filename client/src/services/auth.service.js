@@ -2,8 +2,8 @@ import api from './api.js';
 import { clearSession, getSession, saveSession } from './tokenStore.js';
 
 export const authService = {
-  async loginPlatform(credentials) {
-    const { data } = await api.post('/auth/platform/login', credentials);
+  async login(credentials, scope = 'platform') {
+    const { data } = await api.post(`/auth/${scope}/login`, credentials);
     saveSession({
       accessToken: data.accessToken,
       refreshToken: data.refreshToken,
@@ -11,6 +11,14 @@ export const authService = {
       user: data.user,
     });
     return data.user;
+  },
+
+  async loginPlatform(credentials) {
+    return this.login(credentials, 'platform');
+  },
+
+  async loginSchool(credentials) {
+    return this.login(credentials, 'school');
   },
 
   async getCurrentUser() {

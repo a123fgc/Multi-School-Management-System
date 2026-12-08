@@ -9,6 +9,7 @@ import { tenantResolver } from '../middleware/tenantResolver.js';
 import superAdminRoutes from '../modules/super-admin/super-admin.routes.js';
 import adminRoutes from '../modules/admin/admin.routes.js';
 import schoolManagementRoutes from '../modules/school-management/school-management.routes.js';
+import classroomRoutes from '../modules/classroom/classroom.routes.js';
 
 const router = Router();
 
@@ -16,6 +17,7 @@ router.use('/auth', authRoutes);
 router.use('/super-admin', superAdminRoutes);
 router.use('/admin', adminRoutes);
 router.use(schoolManagementRoutes);
+router.use(classroomRoutes);
 router.get(
   '/schools/:schoolId/context',
   authenticate,

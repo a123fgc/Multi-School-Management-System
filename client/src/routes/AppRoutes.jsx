@@ -6,6 +6,7 @@ import ProtectedRoute from './ProtectedRoute.jsx';
 import RoleRedirect from './RoleRedirect.jsx';
 import Loader from '../components/common/Loader.jsx';
 import { SchoolProvider } from '../context/SchoolContext.jsx';
+import RoleLayout from '../layouts/RoleLayout.jsx';
 
 const AdminsPage = lazy(() => import('../pages/super-admin/Admins.jsx'));
 const AdminSchoolsPage = lazy(() => import('../pages/admin/Schools.jsx'));
@@ -27,6 +28,7 @@ const LoginPage = lazy(() => import('../pages/auth/Login.jsx'));
 const SchoolsPage = lazy(() => import('../pages/super-admin/Schools.jsx'));
 const SettingsPage = lazy(() => import('../pages/super-admin/Settings.jsx'));
 const UnauthorizedPage = lazy(() => import('../pages/Unauthorized.jsx'));
+const ClassroomPage = lazy(() => import('../pages/classroom/ClassroomPage.jsx'));
 
 export default function AppRoutes() {
   return (
@@ -67,6 +69,44 @@ export default function AppRoutes() {
           <Route path="timetable" element={<AdminTimetablePage />} />
           <Route path="enrollments" element={<AdminEnrollmentsPage />} />
           <Route path="settings" element={<AdminSettingsPage />} />
+          <Route path="attendance" element={<ClassroomPage resource="attendance" />} />
+          <Route path="teacher-attendance" element={<ClassroomPage resource="teacher-attendance" />} />
+          <Route path="homework" element={<ClassroomPage resource="homework" />} />
+          <Route path="exams" element={<ClassroomPage resource="exams" />} />
+          <Route path="marks" element={<ClassroomPage resource="marks" />} />
+          <Route path="results" element={<ClassroomPage resource="results" />} />
+        </Route>
+      </Route>
+      <Route element={<ProtectedRoute allowedRoles={['principal']} />}>
+        <Route path="/principal" element={<RoleLayout role="principal" />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<ClassroomPage resource="dashboard" />} />
+          <Route path="attendance" element={<ClassroomPage resource="attendance" />} />
+          <Route path="teacher-attendance" element={<ClassroomPage resource="teacher-attendance" />} />
+          <Route path="homework" element={<ClassroomPage resource="homework" />} />
+          <Route path="exams" element={<ClassroomPage resource="exams" />} />
+          <Route path="results" element={<ClassroomPage resource="results" />} />
+        </Route>
+      </Route>
+      <Route element={<ProtectedRoute allowedRoles={['teacher']} />}>
+        <Route path="/teacher" element={<RoleLayout role="teacher" />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<ClassroomPage resource="dashboard" />} />
+          <Route path="attendance" element={<ClassroomPage resource="attendance" />} />
+          <Route path="teacher-attendance" element={<ClassroomPage resource="teacher-attendance" />} />
+          <Route path="homework" element={<ClassroomPage resource="homework" />} />
+          <Route path="exams" element={<ClassroomPage resource="exams" />} />
+          <Route path="marks" element={<ClassroomPage resource="marks" />} />
+        </Route>
+      </Route>
+      <Route element={<ProtectedRoute allowedRoles={['student']} />}>
+        <Route path="/student" element={<RoleLayout role="student" />}>
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<ClassroomPage resource="dashboard" />} />
+          <Route path="attendance" element={<ClassroomPage resource="attendance" />} />
+          <Route path="homework" element={<ClassroomPage resource="homework" />} />
+          <Route path="exams" element={<ClassroomPage resource="exams" />} />
+          <Route path="results" element={<ClassroomPage resource="results" />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

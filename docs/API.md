@@ -164,6 +164,39 @@ User and enrollment lists support `page`, `pageSize` (maximum 100), `q`, and
 where relevant. Request payloads use camelCase fields; passwords must be at
 least 12 characters and no more than 72 UTF-8 bytes.
 
+## Classroom operations API (Phase 08)
+
+All routes below are prefixed with `/api/schools/:schoolId/classroom`, require
+an authenticated school or assigned platform-admin account, and use that
+school's tenant database.
+
+- `GET /dashboard` — role-specific attendance, homework, and exam summary.
+- `GET /assignments` — teacher-subject-class-section assignments.
+- `GET /students` — active students, with pagination and optional `q`,
+  `classId`, and `sectionId` filters.
+- `GET /attendance` and `GET /attendance/me` — leadership/teacher attendance
+  records or the signed-in student's own attendance history.
+- `GET|PUT /attendance/sheet` — load/save a section's attendance in bulk.
+  Teachers must be assigned to that class and section, and every student must
+  have an active enrollment in the current session.
+- `GET /teacher-attendance`, `GET /teacher-attendance/me`, and
+  `GET|PUT /teacher-attendance/sheet` — leadership monitoring, a teacher's
+  own history, and bulk teacher attendance.
+- `GET|POST /homework`; `PATCH|DELETE /homework/:homeworkId` — homework CRUD.
+  Teachers can only modify homework they own; homework creation requires an
+  assigned teacher/subject/class/section.
+- `GET|POST /exams`; `PATCH|DELETE /exams/:examId` — exam CRUD. Teachers can
+  only modify exams they own and must be assigned to the exam subject/class.
+- `GET /marks/sheet?examId=...` and `PUT /exams/:examId/marks` — retrieve and
+  bulk-save marks for actively enrolled students. API validation and a database
+  trigger reject marks above the exam maximum.
+- `GET /results` — leadership results for a selected student;
+  `GET /results/me` — the signed-in student's own results and percentages.
+
+Lists accept `page` and `pageSize` (maximum 100). Date filters use
+`YYYY-MM-DD`; attendance status values are `present`, `absent`, `late`, or
+`excused`, and teacher attendance additionally supports `leave`.
+
 To bootstrap the first Super Admin after applying platform migrations, set
 `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in the
 process environment, then run `npm run db:create-super-admin`. The command

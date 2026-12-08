@@ -361,7 +361,9 @@ Tasks:
 Deliverables:
 - Teacher academic dashboard.
 - Principal academic monitoring.
-Testing: Teacher cannot mark attendance for unassigned classes or edit another teacher's homework.
+Testing: Unit tests cover request validation and teacher assignment denial.
+The opt-in PostgreSQL integration test verifies bulk attendance, homework
+ownership, marks maximum enforcement, and student result scoping.
 
 Phase 09 — Fees & Financial Management
 

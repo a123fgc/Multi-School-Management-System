@@ -56,6 +56,10 @@ migrations create user accounts and profiles, refresh/password-reset token
 records, academic sessions, classes, sections, subjects and assignments,
 enrollments, attendance, timetables, homework, examinations and marks, fees
 and payments, announcements, notifications, settings, and tenant audit logs.
+Tenant migration `019` adds local employee/admission ID sequences and secure
+default principal permissions. School-management operations use tenant-local
+transactions; account removal is deactivation, and referenced academic records
+are protected from deletion.
 
 School deletion is a Super Admin operation. It first deactivates the platform
 record, closes the local tenant pool, drops the validated tenant database name
@@ -88,7 +92,9 @@ tables, and prove a setting written to one tenant is absent from the other:
 1. Configure a local PostgreSQL role with `CREATEDB` and database connection
    values in `server/.env`.
 2. Set `SMS_RUN_DATABASE_INTEGRATION_TESTS=1` in `server/.env`.
-3. Run `npm run test:database-integration`.
+3. Run `npm run test:database-integration`. This also creates isolated
+   teacher/student, academic, enrollment and timetable records in two temporary
+   tenant databases and verifies the records do not cross schools.
 
 The integration test uses random, test-prefixed database names and drops those
 databases after the test. Do not point test credentials at production.

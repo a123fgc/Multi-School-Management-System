@@ -1477,6 +1477,42 @@ p {
   gap: 12px;
 }
 
+.page-intro-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.permission-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.permission-setting > span {
+  display: grid;
+  gap: 4px;
+}
+
+.permission-setting strong {
+  color: #1e293b;
+  font-size: 13px;
+}
+
+.permission-setting small {
+  color: #64748b;
+  font-size: 11px;
+}
+
+.permission-setting input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-primary);
+}
+
 .checkbox-field {
   display: flex;
   align-items: center;

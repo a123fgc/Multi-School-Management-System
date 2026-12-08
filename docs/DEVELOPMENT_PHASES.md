@@ -370,43 +370,39 @@ Phase 09 — Fees & Financial Management
 Goal: Complete school fee management.
 
 Tasks:
-- Fee structure.
-- Individual fee generation.
-- Bulk fee generation.
-- Class-wise fee generation.
-- Fee payments.
-- Partial payments.
-- Full payments.
-- Pending fees.
-- Paid / partial / pending status.
-- Payment history.
-- Fee reports.
+- Fee structure CRUD with session/class validation.
+- Individual, bulk and class-wise fee generation.
+- Transaction-safe full and partial payments.
+- Pending, partial and paid status with outstanding balances.
+- Payment history and financial summary reports.
 Deliverables:
-
 - Complete fee management module.
 
-Testing: Verify payment calculations and outstanding balances.
+Testing: Unit tests cover input validation and overpayment error mapping.
+The opt-in PostgreSQL integration test verifies idempotent fee generation,
+partial/full payments, payment history, status totals, and outstanding balances.
 
 Phase 10 — Announcements, Notifications & Reports
 
 Goal: Add communication and reporting.
 
 Tasks:
-- Announcements.
-- Audience-based announcements.
-- Notifications.
-- Attendance reports.
-- Class-wise reports.
-- Pending fee reports.
-- Academic reports.
-- Dashboard analytics.
-- Audit logs.
-- School settings.
+- Create, edit, publish, and withdraw announcements for all users or a selected
+  role audience (principals, teachers, or students).
+- Generate in-app notifications on publication and provide per-user read state.
+- Add attendance, class-wise, pending-fee, and academic reports with bounded
+  date/session/class filters.
+- Add school analytics and admin-only tenant audit-log review.
+- Add admin-managed school contact/regional settings and default-deny principal
+  announcement-management permission.
 Deliverables:
 
 - Complete reporting and communication modules.
 
-Testing: Verify users receive only announcements and notifications intended for them.
+Testing: Unit tests cover strict audience/settings/date validation and prevent
+cross-user notification updates. The opt-in PostgreSQL integration test verifies
+that a student-targeted announcement and its notification reach students only,
+not teachers or principals.
 
 Phase 11 — Complete Frontend & Dashboards
 

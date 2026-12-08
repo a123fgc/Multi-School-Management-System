@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   BookOpen,
   CalendarDays,
+  CircleDollarSign,
   ClipboardCheck,
   ClipboardList,
   GraduationCap,
@@ -14,6 +15,7 @@ import {
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import NotificationBell from '../components/common/NotificationBell.jsx';
 
 const linksByRole = {
   principal: [
@@ -23,6 +25,9 @@ const linksByRole = {
     ['/principal/homework', 'Homework', BookOpen],
     ['/principal/exams', 'Examinations', CalendarDays],
     ['/principal/results', 'Student results', Trophy],
+    ['/principal/fees', 'Fees & payments', CircleDollarSign],
+    ['/principal/announcements', 'Announcements', BookOpen],
+    ['/principal/reports', 'Reports & analytics', ClipboardList],
   ],
   teacher: [
     ['/teacher/dashboard', 'My dashboard', ClipboardList],
@@ -31,6 +36,7 @@ const linksByRole = {
     ['/teacher/homework', 'Homework', BookOpen],
     ['/teacher/exams', 'Examinations', CalendarDays],
     ['/teacher/marks', 'Marks entry', Trophy],
+    ['/teacher/announcements', 'Announcements', BookOpen],
   ],
   student: [
     ['/student/dashboard', 'My dashboard', ClipboardList],
@@ -38,6 +44,7 @@ const linksByRole = {
     ['/student/homework', 'Homework', BookOpen],
     ['/student/exams', 'Examinations', CalendarDays],
     ['/student/results', 'My results', Trophy],
+    ['/student/announcements', 'Announcements', BookOpen],
   ],
 };
 
@@ -112,6 +119,7 @@ export default function RoleLayout({ role }) {
             </div>
           </div>
           <div className="topbar-user">
+            <NotificationBell />
             <span className="topbar-user-name">{user?.fullName}</span>
             <span className="avatar avatar-light">{initials(user?.fullName)}</span>
           </div>

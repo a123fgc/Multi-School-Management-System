@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   BookOpen,
   Building2,
+  CircleDollarSign,
   CalendarDays,
   ClipboardCheck,
   ChevronLeft,
@@ -65,6 +66,7 @@ export default function AdminLayout() {
         <nav className="sidebar-nav" aria-label="Admin navigation">
           <div className="sidebar-section-label">ACCESS</div>
           {[
+            ['/admin/dashboard', 'Dashboard', ClipboardList],
             ['/admin/schools', 'My schools', Building2],
             ['/admin/principals', 'Principals', UserRound],
             ['/admin/teachers', 'Teachers', Users],
@@ -88,6 +90,10 @@ export default function AdminLayout() {
             ['/admin/exams', 'Examinations', CalendarDays],
             ['/admin/marks', 'Marks entry', Trophy],
             ['/admin/results', 'Student results', GraduationCap],
+            ['/admin/fees', 'Fees & payments', CircleDollarSign],
+            ['/admin/announcements', 'Announcements', BookOpen],
+            ['/admin/reports', 'Reports & analytics', ClipboardList],
+            ['/admin/audit-logs', 'School audit logs', ClipboardList],
           ].map(([to, label, Icon]) => (
             <NavLink
               key={to}
@@ -108,7 +114,7 @@ export default function AdminLayout() {
             ['/admin/assignments', 'Teacher assignments', Users],
             ['/admin/enrollments', 'Enrollments', GraduationCap],
             ['/admin/timetable', 'Timetable', CalendarDays],
-            ['/admin/settings', 'Principal permissions', Settings],
+            ['/admin/settings', 'School settings', Settings],
           ].map(([to, label, Icon]) => (
             <NavLink
               key={to}

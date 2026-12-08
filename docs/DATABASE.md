@@ -62,6 +62,15 @@ transactions; account removal is deactivation, and referenced academic records
 are protected from deletion. Tenant migration `020` adds classroom query
 indexes and database triggers that prevent marks from exceeding an exam's
 maximum or lowering an exam maximum below marks already awarded.
+Tenant migration `021` snapshots the academic session and class on each
+generated student fee, backfills those fields for existing records, and adds
+the default-deny `manageFees` principal permission.
+Tenant migration `022` links announcement notifications to their source,
+adds audit actor attribution for platform admins, indexes common reporting and
+audit filters, and adds the default-deny `manageAnnouncements` principal
+permission. Announcement publication and notification fanout run in one
+tenant transaction; notification reads are filtered by the authenticated
+tenant user ID. Tenant report queries use only the selected tenant pool.
 
 School deletion is a Super Admin operation. It first deactivates the platform
 record, closes the local tenant pool, drops the validated tenant database name
@@ -95,8 +104,15 @@ tables, and prove a setting written to one tenant is absent from the other:
    values in `server/.env`.
 2. Set `SMS_RUN_DATABASE_INTEGRATION_TESTS=1` in `server/.env`.
 3. Run `npm run test:database-integration`. This also creates isolated
-   teacher/student, academic, enrollment and timetable records in two temporary
-   tenant databases and verifies the records do not cross schools.
+   teacher/student, academic, enrollment, timetable, attendance, homework,
+   examination, fee/payment, announcement, and notification records in
+   temporary tenant databases and verifies tenant isolation, financial
+   balances, and audience/recipient scoping.
 
 The integration test uses random, test-prefixed database names and drops those
 databases after the test. Do not point test credentials at production.
+
+To migrate an existing tenant, run from `server/`:
+`npm run db:migrate:tenant -- --school-code SCHOOL_CODE`. The tenant migration
+runner requires an explicit school code; new school databases receive the
+current tenant migrations during provisioning.

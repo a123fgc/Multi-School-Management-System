@@ -1,5 +1,19 @@
 import { useState } from 'react';
-import { Building2, ChevronLeft, GraduationCap, LogOut, Menu, X } from 'lucide-react';
+import {
+  BookOpen,
+  Building2,
+  CalendarDays,
+  ChevronLeft,
+  ClipboardList,
+  GraduationCap,
+  Layers,
+  LogOut,
+  Menu,
+  Settings,
+  UserRound,
+  Users,
+  X,
+} from 'lucide-react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSchool } from '../context/SchoolContext.jsx';
@@ -47,14 +61,44 @@ export default function AdminLayout() {
         </div>
         <div className="sidebar-section-label">SCHOOL</div>
         <nav className="sidebar-nav" aria-label="Admin navigation">
-          <NavLink
-            to="/admin/schools"
-            onClick={() => setMobileOpen(false)}
-            className={({ isActive }) => `sidebar-link${isActive ? ' sidebar-link-active' : ''}`}
-          >
-            <Building2 size={18} strokeWidth={1.8} />
-            <span>My schools</span>
-          </NavLink>
+          <div className="sidebar-section-label">ACCESS</div>
+          {[
+            ['/admin/schools', 'My schools', Building2],
+            ['/admin/principals', 'Principals', UserRound],
+            ['/admin/teachers', 'Teachers', Users],
+            ['/admin/students', 'Students', GraduationCap],
+          ].map(([to, label, Icon]) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) => `sidebar-link${isActive ? ' sidebar-link-active' : ''}`}
+            >
+              <Icon size={18} strokeWidth={1.8} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+          <div className="sidebar-section-label">ACADEMICS</div>
+          {[
+            ['/admin/sessions', 'Academic sessions', CalendarDays],
+            ['/admin/classes', 'Classes', Layers],
+            ['/admin/sections', 'Sections', ClipboardList],
+            ['/admin/subjects', 'Subjects', BookOpen],
+            ['/admin/assignments', 'Teacher assignments', Users],
+            ['/admin/enrollments', 'Enrollments', GraduationCap],
+            ['/admin/timetable', 'Timetable', CalendarDays],
+            ['/admin/settings', 'Principal permissions', Settings],
+          ].map(([to, label, Icon]) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) => `sidebar-link${isActive ? ' sidebar-link-active' : ''}`}
+            >
+              <Icon size={18} strokeWidth={1.8} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-user">

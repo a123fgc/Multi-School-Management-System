@@ -9,6 +9,17 @@ import { SchoolProvider } from '../context/SchoolContext.jsx';
 
 const AdminsPage = lazy(() => import('../pages/super-admin/Admins.jsx'));
 const AdminSchoolsPage = lazy(() => import('../pages/admin/Schools.jsx'));
+const AdminClassesPage = lazy(() => import('../pages/admin/Classes.jsx'));
+const AdminAssignmentsPage = lazy(() => import('../pages/admin/Assignments.jsx'));
+const AdminEnrollmentsPage = lazy(() => import('../pages/admin/Enrollments.jsx'));
+const AdminPrincipalsPage = lazy(() => import('../pages/admin/Principals.jsx'));
+const AdminSectionsPage = lazy(() => import('../pages/admin/Sections.jsx'));
+const AdminSessionsPage = lazy(() => import('../pages/admin/Sessions.jsx'));
+const AdminStudentsPage = lazy(() => import('../pages/admin/Students.jsx'));
+const AdminSubjectsPage = lazy(() => import('../pages/admin/Subjects.jsx'));
+const AdminTeachersPage = lazy(() => import('../pages/admin/Teachers.jsx'));
+const AdminTimetablePage = lazy(() => import('../pages/admin/Timetable.jsx'));
+const AdminSettingsPage = lazy(() => import('../pages/admin/Settings.jsx'));
 const AssignmentsPage = lazy(() => import('../pages/super-admin/Assignments.jsx'));
 const AuditLogsPage = lazy(() => import('../pages/super-admin/AuditLogs.jsx'));
 const DashboardPage = lazy(() => import('../pages/super-admin/Dashboard.jsx'));
@@ -45,6 +56,17 @@ export default function AppRoutes() {
         >
           <Route index element={<Navigate to="schools" replace />} />
           <Route path="schools" element={<AdminSchoolsPage />} />
+          <Route path="principals" element={<AdminPrincipalsPage />} />
+          <Route path="teachers" element={<AdminTeachersPage />} />
+          <Route path="students" element={<AdminStudentsPage />} />
+          <Route path="sessions" element={<AdminSessionsPage />} />
+          <Route path="classes" element={<AdminClassesPage />} />
+          <Route path="sections" element={<AdminSectionsPage />} />
+          <Route path="subjects" element={<AdminSubjectsPage />} />
+          <Route path="assignments" element={<AdminAssignmentsPage />} />
+          <Route path="timetable" element={<AdminTimetablePage />} />
+          <Route path="enrollments" element={<AdminEnrollmentsPage />} />
+          <Route path="settings" element={<AdminSettingsPage />} />
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

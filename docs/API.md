@@ -125,6 +125,45 @@ platform database and checks the assignment before returning a tenant pool
 connection status; clients must continue to identify the school on tenant API
 requests so authorization and pool selection are repeated server-side.
 
+## School management API (Phases 06–07)
+
+All routes below are prefixed with `/api/schools/:schoolId`, require a bearer
+token and resolve the tenant database on every request. Platform admins must
+be actively assigned to the school. Mutations are audited in that tenant
+database. Principal operations are denied unless the school enables the
+corresponding permission in its settings.
+
+- `GET|POST /principals`; `GET|PATCH|DELETE /principals/:userId`;
+  `PATCH /principals/:userId/status` — principal CRUD. Creation is available
+  to assigned platform admins; `DELETE` deactivates instead of erasing history.
+- `GET|POST /teachers`; `GET|PATCH|DELETE /teachers/:userId`;
+  `PATCH /teachers/:userId/status` — teacher CRUD and profile management.
+  Employee IDs are generated per tenant.
+- `GET|POST /students`; `GET|PATCH|DELETE /students/:userId`;
+  `PATCH /students/:userId/status` — student CRUD and profile management.
+  Admission numbers are generated per tenant, and creation enrolls the student
+  in the current academic session and selected class/section in one transaction.
+- `GET|PATCH /settings/principal-permissions` — read/update
+  `manageTeachers`, `manageStudents`, `manageAcademics`, and
+  `manageEnrollments`. All permissions default to `false`.
+- `GET|POST /academic-sessions`; `PATCH|DELETE /academic-sessions/:sessionId`;
+  `PATCH /academic-sessions/:sessionId/current` — manage school sessions and
+  select the current session. A partial unique index permits at most one.
+- `GET|POST /classes`; `PATCH|DELETE /classes/:classId`.
+- `GET|POST /sections`; `PATCH|DELETE /sections/:sectionId`.
+- `GET|POST /subjects`; `PATCH|DELETE /subjects/:subjectId`.
+- `GET|POST /teacher-subjects`; `DELETE /teacher-subjects/:assignmentId`.
+- `GET|POST /enrollments`; `PATCH /enrollments/:enrollmentId` — create or
+  update a student's class, section and enrollment status.
+- `GET|POST /timetable`; `PATCH|DELETE /timetable/:timetableEntryId` —
+  scheduled teachers must be assigned to that subject and section. Overlapping
+  periods for either a section or a teacher are rejected.
+
+User and enrollment lists support `page`, `pageSize` (maximum 100), `q`, and
+`status` filters. Academic lists accept `sessionId`, `classId`, and `sectionId`
+where relevant. Request payloads use camelCase fields; passwords must be at
+least 12 characters and no more than 72 UTF-8 bytes.
+
 To bootstrap the first Super Admin after applying platform migrations, set
 `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in the
 process environment, then run `npm run db:create-super-admin`. The command

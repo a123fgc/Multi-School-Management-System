@@ -277,6 +277,7 @@ Phase 05 implementation record:
   `SMS_RUN_DATABASE_INTEGRATION_TESTS=1` is set.
 
 Phase 06 — Principal, Teacher & Student Management
+Status: Implemented; live PostgreSQL verification is opt-in
 
 Goal: Build complete user management inside each school.
 
@@ -296,7 +297,21 @@ Deliverables:
 - School-specific user management.
 Testing: Create users in two schools and verify they cannot access each other's data.
 
+Phase 06 implementation record:
+- Implemented tenant-scoped principal, teacher and student CRUD/profile APIs;
+  account activation controls; generated employee/admission identifiers;
+  automatic student enrollment in the current session; audited mutations; and
+  admin pages for user/profile management and principal permission settings.
+- Principal access to teacher, student, academic and enrollment operations is
+  denied by default and can be granted per school. School resolution and admin
+  assignment are checked for every request before selecting a tenant pool.
+- Verification: focused service/schema tests and an opt-in PostgreSQL test
+  exercise duplicate emails and independent user/profile records in two tenant
+  databases. Live database verification requires the configured integration
+  PostgreSQL role and was not run as part of the default test suite.
+
 Phase 07 — Academic Management
+Status: Implemented; live PostgreSQL verification is opt-in
 
 Goal: Build academic structure and class management.
 
@@ -314,6 +329,19 @@ Deliverables:
 - Complete academic administration.
 - Teacher and student class relationships.
 Testing: Verify class, section and subject assignments.
+
+Phase 07 implementation record:
+- Implemented academic-session, class, section and subject CRUD; one-current-
+  session enforcement; teacher-subject assignments; student enrollment and
+  status/placement management; and timetable create/update/delete with
+  teacher-assignment validation and section/teacher overlap prevention.
+- Added admin navigation and school-specific management screens for the
+  academic resources. Deletions preserve linked history by rejecting records
+  that are still referenced.
+- Verification: server tests and frontend production build pass; the opt-in
+  tenant integration test creates academic structures, enrolls users, creates
+  timetable entries and confirms records remain isolated between two school
+  databases.
 
 Phase 08 — Attendance, Homework & Examinations
 

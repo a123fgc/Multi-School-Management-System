@@ -30,7 +30,10 @@ password reset revoke refresh sessions. Access JWTs are short-lived and every
 request checks account activation; school access also checks current school
 activation in the tenant resolver.
 
-Role-based route protection is not a substitute for resource-level policy.
-Teacher class/subject assignments, student self-record restrictions, and
-fine-grained CRUD permissions are enforced as those APIs are implemented in
-later phases.
+School-management endpoints select a tenant pool only after the resolver has
+validated the active school and the platform-admin assignment. Principal
+operations are additionally gated by the per-school `manageTeachers`,
+`manageStudents`, `manageAcademics`, and `manageEnrollments` settings, which
+default to deny and can be changed by the school admin. Teacher class/subject
+assignment and student self-record restrictions remain enforced by the
+corresponding classroom endpoints as those later-phase APIs are added.

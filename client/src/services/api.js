@@ -23,7 +23,7 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const request = error.config;
-    const isAuthEndpoint = /\/auth\/[^/]+\/(login|refresh|logout|forgot-password|reset-password)/.test(
+    const isAuthEndpoint = /\/auth\/(login|refresh|logout|reset-password|password-resets)(?:\/|$)/.test(
       request?.url ?? '',
     );
     if (error.response?.status !== 401 || !request || request._retry || isAuthEndpoint) {
@@ -31,7 +31,7 @@ api.interceptors.response.use(
     }
 
     const session = getSession();
-    if (!session?.refreshToken || !['platform', 'school'].includes(session.scope)) {
+    if (!session?.refreshToken) {
       clearSession();
       window.dispatchEvent(new Event('auth:expired'));
       return Promise.reject(error);
@@ -40,7 +40,7 @@ api.interceptors.response.use(
     request._retry = true;
     try {
       refreshRequest ??= axios.post(
-        `${baseURL}/auth/${session.scope}/refresh`,
+        `${baseURL}/auth/refresh`,
         { refreshToken: session.refreshToken },
         { timeout: 5000 },
       ).then(({ data }) => {

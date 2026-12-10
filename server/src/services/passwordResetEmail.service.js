@@ -20,15 +20,11 @@ export class PasswordResetEmailService {
     }
   }
 
-  async sendPasswordResetEmail({ email, fullName, token, scope, schoolCode }) {
+  async sendPasswordResetEmail({ email, fullName, token }) {
     this.assertConfigured();
     const { smtpHost, smtpPort, smtpUser, smtpPassword, from, appUrl } = this.emailConfig;
     const url = new URL('/reset-password', appUrl);
     url.searchParams.set('token', token);
-    url.searchParams.set('scope', scope);
-    if (scope === 'school') {
-      url.searchParams.set('schoolCode', schoolCode);
-    }
 
     if (!this.transporter) {
       this.transporter = this.createTransport({

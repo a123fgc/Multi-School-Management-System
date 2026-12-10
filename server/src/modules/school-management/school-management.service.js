@@ -58,7 +58,10 @@ export class SchoolManagementService {
         throw new AuthError(error.message, domainError[0], domainError[1]);
       }
       if (error.code === '23505') {
-        const duplicateEmail = error.constraint === 'users_email_lower_unique';
+        const duplicateEmail = [
+          'users_email_lower_unique',
+          'auth_identities_email_lower_unique',
+        ].includes(error.constraint);
         throw new AuthError(
           duplicateEmail ? 'An account with this email already exists in this school.' : 'A record with these values already exists.',
           409,

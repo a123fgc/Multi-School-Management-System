@@ -29,6 +29,7 @@ const AssignmentsPage = lazy(() => import('../pages/super-admin/Assignments.jsx'
 const AuditLogsPage = lazy(() => import('../pages/super-admin/AuditLogs.jsx'));
 const DashboardPage = lazy(() => import('../pages/super-admin/Dashboard.jsx'));
 const LoginPage = lazy(() => import('../pages/auth/Login.jsx'));
+const ResetPasswordPage = lazy(() => import('../pages/auth/ResetPassword.jsx'));
 const SchoolsPage = lazy(() => import('../pages/super-admin/Schools.jsx'));
 const SettingsPage = lazy(() => import('../pages/super-admin/Settings.jsx'));
 const UnauthorizedPage = lazy(() => import('../pages/Unauthorized.jsx'));
@@ -45,6 +46,8 @@ export default function AppRoutes() {
     <Suspense fallback={<Loader label="Loading workspace…" />}>
       <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<Navigate to="/login" replace />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/unauthorized" element={<UnauthorizedPage />} />
       <Route path="/" element={<RoleRedirect />} />
       <Route element={<ProtectedRoute allowedRoles={['super_admin']} />}>

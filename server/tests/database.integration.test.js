@@ -1,49 +1,38 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { adminPool, platformPool } from '../src/database/platformPool.js';
-import {
-  ensurePlatformDatabase,
-  ensureTenantDatabase,
-} from '../src/database/databaseProvisioner.js';
+import { migrationPool, platformPool } from '../src/database/platformPool.js';
+import { grantRuntimeAccess } from '../src/database/databaseProvisioner.js';
+import { env } from '../src/config/env.js';
 import {
   platformMigrationsDirectory,
   runMigrations,
-  tenantMigrationsDirectory,
 } from '../src/database/migrationRunner.js';
-import { TenantPoolManager } from '../src/database/tenantPoolManager.js';
+import { createTenantSchemaFixture } from './tenantSchemaFixture.js';
 
 const enabled = process.env.SMS_RUN_DATABASE_INTEGRATION_TESTS === '1';
 
-test('provisions the platform and two isolated school databases', { skip: !enabled }, async (t) => {
+test('routes two school schemas independently and enables defense-in-depth RLS', { skip: !enabled }, async (t) => {
   const suffix = randomBytes(4).toString('hex');
   const schools = [`phase02_a_${suffix}`, `phase02_b_${suffix}`];
-  const databaseNames = schools.map((schoolCode) => `sms_school_${schoolCode}`);
-  const pools = new TenantPoolManager({ maxPools: 2 });
+  const fixtures = [];
 
   t.after(async () => {
     const cleanupErrors = [];
-    try {
-      await pools.close();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-
-    for (const databaseName of databaseNames) {
+    for (const fixture of fixtures) {
       try {
-        await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}"`);
+        await fixture.cleanup();
       } catch (error) {
         cleanupErrors.push(error);
       }
     }
-
     try {
       await platformPool.end();
     } catch (error) {
       cleanupErrors.push(error);
     }
     try {
-      await adminPool.end();
+      await migrationPool.end();
     } catch (error) {
       cleanupErrors.push(error);
     }
@@ -53,55 +42,64 @@ test('provisions the platform and two isolated school databases', { skip: !enabl
     }
   });
 
-  const platformResult = await ensurePlatformDatabase();
-  const platformMigrations = await runMigrations(platformPool, {
+  const platformMigrations = await runMigrations(migrationPool, {
     directory: platformMigrationsDirectory,
-    scope: platformResult.databaseName,
+    scope: env.database.database,
   });
-  assert.ok(platformMigrations.applied.length + platformMigrations.upToDate >= 6);
+  await grantRuntimeAccess(migrationPool);
+  assert.ok(platformMigrations.applied.length + platformMigrations.upToDate >= 7);
   const platformTables = await platformPool.query(
     "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
   );
   const platformTableNames = new Set(platformTables.rows.map((row) => row.table_name));
+  const migrationTable = await migrationPool.query(
+    "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = '_migrations'",
+  );
+  assert.equal(migrationTable.rowCount, 1);
   for (const tableName of [
-    '_migrations',
     'platform_users',
     'schools',
     'school_admins',
     'platform_audit_logs',
     'platform_settings',
+    'auth_identities',
+    'auth_identity_refresh_tokens',
   ]) {
     assert.ok(platformTableNames.has(tableName), `Missing platform table: ${tableName}`);
   }
 
   for (const schoolCode of schools) {
-    const result = await ensureTenantDatabase(schoolCode);
-    assert.equal(result.created, true);
-    const tenantPool = await pools.getPool(result.databaseName);
-    const migrationResult = await runMigrations(tenantPool, {
-      directory: tenantMigrationsDirectory,
-      scope: result.databaseName,
-    });
-    assert.ok(migrationResult.applied.length + migrationResult.upToDate >= 17);
+    fixtures.push(await createTenantSchemaFixture(schoolCode));
   }
 
-  const firstPool = await pools.getPool(databaseNames[0]);
-  const secondPool = await pools.getPool(databaseNames[1]);
+  const firstPool = fixtures[0].pool;
+  const secondPool = fixtures[1].pool;
   const tableSets = await Promise.all([firstPool, secondPool].map(async (tenantPool) => {
     const result = await tenantPool.query(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'",
+      'SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()',
     );
     return new Set(result.rows.map((row) => row.table_name));
   }));
   for (const tableNames of tableSets) {
-    for (const tableName of ['_migrations', 'users', 'student_profiles', 'academic_sessions', 'school_settings', 'audit_logs']) {
+    for (const tableName of ['users', 'student_profiles', 'academic_sessions', 'school_settings', 'audit_logs']) {
       assert.ok(tableNames.has(tableName), `Missing tenant table: ${tableName}`);
     }
   }
 
+  for (const fixture of fixtures) {
+    const rlsResult = await fixture.pool.query(
+      `SELECT c.relrowsecurity, c.relforcerowsecurity
+       FROM pg_class AS c
+       JOIN pg_namespace AS n ON n.oid = c.relnamespace
+       WHERE n.nspname = current_schema() AND c.relname = 'users'`,
+    );
+    assert.equal(rlsResult.rows[0].relrowsecurity, true);
+    assert.equal(rlsResult.rows[0].relforcerowsecurity, true);
+  }
+
   await firstPool.query(
     'INSERT INTO school_settings (key, value) VALUES ($1, $2::jsonb)',
-    ['phase02_isolation_check', JSON.stringify({ database: databaseNames[0] })],
+    ['phase02_isolation_check', JSON.stringify({ schema: fixtures[0].schemaName })],
   );
   const secondDatabaseCheck = await secondPool.query(
     'SELECT value FROM school_settings WHERE key = $1',

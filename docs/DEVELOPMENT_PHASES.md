@@ -71,12 +71,12 @@ Deliverables:
 - Platform database working.
 - Tenant database migration working.
 - Automated database creation tested.
-Testing: Create two school databases and verify their tables exist independently.
+Testing: Create two school schemas and verify their tables exist independently.
 
 Phase 02 implementation record:
 - Implemented: platform and tenant PostgreSQL schema migrations; transactional
   ordered migrations with advisory locking and SHA-256 drift detection;
-  automatic idempotent platform/tenant database provisioning; strict tenant
+  automatic idempotent platform/tenant schema provisioning; strict tenant
   name validation; bounded per-tenant pools with idle-aware LRU and TTL eviction;
   CLI migration scripts; and an opt-in two-tenant database isolation test.
 - Files created or modified: all 21 `database/platform/*.sql` and
@@ -260,7 +260,7 @@ Tasks:
 Deliverables:
 - Admin can manage multiple schools.
 - Each school gets its own database.
-Testing: Create School A and School B and verify separate database records.
+Testing: Create School A and School B and verify separate schema records.
 
 Phase 05 implementation record:
 - Implemented: Super Admin school creation with generated collision-resistant
@@ -436,6 +436,8 @@ Testing: Test all screens using each role's credentials.
 Phase 12 — Integration, Security & Deployment
 Final
 
+Status: Supabase schema/auth migration is implemented but not fully verified. The current server unit suite passes 49 tests (7 database integration tests are skipped by default), and the client production build passes. The PostgreSQL integration suite and live Supabase migration/startup have not been run in this environment. Migration `007` intentionally refuses a populated installation using the former separate-database model; existing data needs a deliberate export/import plan. The shared runtime role and mutable tenant session settings also mean schema-level RLS is not a hard SQL-injection isolation boundary. Production backup scheduling, off-site retention, and restore drills remain deployment-operator responsibilities.
+
 Goal: Production readiness.
 
 Tasks:
@@ -456,6 +458,6 @@ Tasks:
 Deliverables:
 - Production-style working project.
 - Successful client build.
-- Verified database isolation.
+- Verified schema routing and RLS behavior in an isolated Supabase/PostgreSQL test project.
 - Complete documentation.
-Testing: Run the complete automated test suite and verify the two tenant databases through psql.
+Testing: Run the complete automated test suite and verify the two tenant schemas through psql.

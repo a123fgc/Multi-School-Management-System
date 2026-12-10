@@ -7,11 +7,6 @@ const email = z.string()
   .transform((value) => value.toLowerCase());
 
 const loginPassword = z.string().min(1).max(1024);
-const schoolCode = z.string()
-  .trim()
-  .min(1)
-  .max(52)
-  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,50}[A-Za-z0-9])?$/);
 const resetToken = z.string().length(64).regex(/^[a-f0-9]{64}$/i).transform((value) => value.toLowerCase());
 const newPassword = z.string()
   .min(12)
@@ -21,13 +16,7 @@ const newPassword = z.string()
   });
 const refreshToken = z.string().min(20).max(4096);
 
-export const platformLoginSchema = z.object({
-  email,
-  password: loginPassword,
-}).strict();
-
-export const schoolLoginSchema = z.object({
-  schoolCode,
+export const loginSchema = z.object({
   email,
   password: loginPassword,
 }).strict();
@@ -40,21 +29,13 @@ export const changePasswordSchema = z.object({
   newPassword,
 }).strict();
 
-export const platformForgotPasswordSchema = z.object({ email }).strict();
-export const schoolForgotPasswordSchema = z.object({
-  schoolCode,
-  email,
-}).strict();
-
-export const platformResetPasswordSchema = z.object({
+export const resetPasswordSchema = z.object({
   token: resetToken,
   newPassword,
 }).strict();
 
-export const schoolResetPasswordSchema = z.object({
-  schoolCode,
-  token: resetToken,
-  newPassword,
+export const userIdParamsSchema = z.object({
+  userId: z.string().uuid(),
 }).strict();
 
 export const schoolIdParamsSchema = z.object({

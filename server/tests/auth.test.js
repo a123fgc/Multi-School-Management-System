@@ -3,8 +3,7 @@ import bcrypt from 'bcryptjs';
 import test from 'node:test';
 import {
   changePasswordSchema,
-  platformLoginSchema,
-  schoolLoginSchema,
+  loginSchema,
 } from '../src/modules/auth/auth.schema.js';
 import { AuthService } from '../src/modules/auth/auth.service.js';
 import { AuthError } from '../src/utils/authError.js';
@@ -23,7 +22,7 @@ class FakeAuthRepository {
       id: schoolId,
       name: 'North School',
       schoolCode: 'NORTH-01',
-      databaseName: 'sms_school_north-01',
+      schemaName: 'tenant_north_01_0123456789ab',
       isActive: true,
     };
     this.adminAssigned = true;
@@ -46,27 +45,22 @@ class FakeAuthRepository {
     }
   }
 
-  async findPlatformUserByEmail(email) {
+  async findIdentityByEmail(email) {
     return [...this.accounts.values()].find((account) => (
-      account.scope.type === 'platform' && account.email === email
-    )) ?? null;
-  }
-
-  async findSchoolUserByEmail(code, email) {
-    if (code.toLowerCase() !== this.school.schoolCode.toLowerCase() || !this.school.isActive) {
-      return null;
-    }
-    return [...this.accounts.values()].find((account) => (
-      account.scope.type === 'school' && account.email === email
+      account.email === email
     )) ?? null;
   }
 
   async getAccountById(scope, userId) {
     const account = this.accounts.get(userId);
-    if (!account || account.scope.type !== scope.type) {
+    if (!account) {
       return null;
     }
-    if (scope.type === 'school' && scope.schoolId !== account.scope.schoolId) {
+    if (
+      scope.type === 'school'
+      && account.scope.type === 'school'
+      && scope.schoolId !== account.scope.schoolId
+    ) {
       return null;
     }
     return account;
@@ -150,7 +144,7 @@ class FakeAuthRepository {
     this.resetTokens.delete(tokenHash);
   }
 
-  async consumePasswordReset(_scope, reset) {
+  async consumePasswordReset(reset) {
     const record = this.resetTokens.get(reset.tokenHash);
     if (!record || record.used || record.expiresAt <= new Date()) {
       return false;
@@ -223,11 +217,11 @@ function runMiddleware(middleware, request) {
 test('issues protected access and refresh tokens for all five roles', async () => {
   const { service } = await createFixture();
   const logins = [
-    () => service.loginPlatform({ email: 'super@example.test', password: currentPassword }),
-    () => service.loginPlatform({ email: 'admin@example.test', password: currentPassword }),
-    () => service.loginSchool({ schoolCode: 'NORTH-01', email: 'principal@example.test', password: currentPassword }),
-    () => service.loginSchool({ schoolCode: 'NORTH-01', email: 'teacher@example.test', password: currentPassword }),
-    () => service.loginSchool({ schoolCode: 'NORTH-01', email: 'student@example.test', password: currentPassword }),
+    () => service.login({ email: 'super@example.test', password: currentPassword }),
+    () => service.login({ email: 'admin@example.test', password: currentPassword }),
+    () => service.login({ email: 'principal@example.test', password: currentPassword }),
+    () => service.login({ email: 'teacher@example.test', password: currentPassword }),
+    () => service.login({ email: 'student@example.test', password: currentPassword }),
   ];
 
   for (const login of logins) {
@@ -240,29 +234,20 @@ test('issues protected access and refresh tokens for all five roles', async () =
   }
 });
 
-test('rejects invalid credentials, inactive accounts, wrong scope, and invalid tokens', async () => {
+test('rejects invalid credentials, inactive accounts, and invalid tokens', async () => {
   const { service, repository } = await createFixture();
   await assert.rejects(
-    service.loginPlatform({ email: 'super@example.test', password: 'wrong-password' }),
+    service.login({ email: 'super@example.test', password: 'wrong-password' }),
     (error) => error instanceof AuthError && error.statusCode === 401,
   );
 
   const inactive = repository.accounts.get('00000000-0000-4000-8000-000000000001');
   inactive.isActive = false;
   await assert.rejects(
-    service.loginPlatform({ email: inactive.email, password: currentPassword }),
+    service.login({ email: inactive.email, password: currentPassword }),
     (error) => error.code === 'INVALID_CREDENTIALS',
   );
 
-  const schoolSession = await service.loginSchool({
-    schoolCode: 'NORTH-01',
-    email: 'teacher@example.test',
-    password: currentPassword,
-  });
-  await assert.rejects(
-    service.refreshTokens(schoolSession.refreshToken, 'platform'),
-    (error) => error.code === 'INVALID_TOKEN',
-  );
   await assert.rejects(
     service.authenticateAccessToken('not-a-jwt'),
     (error) => error.code === 'INVALID_TOKEN',
@@ -274,7 +259,7 @@ test('does not issue refresh tokens if an account is deactivated during login', 
   repository.updateLastLogin = async () => false;
 
   await assert.rejects(
-    service.loginPlatform({ email: 'admin@example.test', password: currentPassword }),
+    service.login({ email: 'admin@example.test', password: currentPassword }),
     (error) => error.code === 'ACCOUNT_UNAVAILABLE',
   );
   assert.equal(repository.refreshTokens.size, 0);
@@ -282,10 +267,7 @@ test('does not issue refresh tokens if an account is deactivated during login', 
 
 test('rotates refresh tokens once and logout revokes the active token', async () => {
   const { service } = await createFixture();
-  const session = await service.loginPlatform({
-    email: 'super@example.test',
-    password: currentPassword,
-  });
+  const session = await service.login({ email: 'super@example.test', password: currentPassword });
   const rotated = await service.refreshTokens(session.refreshToken, 'platform');
 
   await assert.rejects(
@@ -297,10 +279,7 @@ test('rotates refresh tokens once and logout revokes the active token', async ()
     (error) => error.code === 'INVALID_TOKEN',
   );
 
-  const nextSession = await service.loginPlatform({
-    email: 'admin@example.test',
-    password: currentPassword,
-  });
+  const nextSession = await service.login({ email: 'admin@example.test', password: currentPassword });
   await service.logout(nextSession.refreshToken, 'platform');
   await assert.rejects(
     service.refreshTokens(nextSession.refreshToken, 'platform'),
@@ -310,11 +289,7 @@ test('rotates refresh tokens once and logout revokes the active token', async ()
 
 test('password change and reset revoke refresh sessions and consume reset tokens once', async () => {
   const { service, repository, emailService } = await createFixture();
-  const session = await service.loginSchool({
-    schoolCode: 'NORTH-01',
-    email: 'student@example.test',
-    password: currentPassword,
-  });
+  const session = await service.login({ email: 'student@example.test', password: currentPassword });
   await service.changePassword(session.user, {
     currentPassword,
     newPassword: 'Another-Secure-Password-2',
@@ -324,28 +299,52 @@ test('password change and reset revoke refresh sessions and consume reset tokens
     (error) => error.code === 'INVALID_TOKEN',
   );
   await assert.rejects(
-    service.loginSchool({
-      schoolCode: 'NORTH-01',
-      email: 'student@example.test',
-      password: currentPassword,
-    }),
+    service.login({ email: 'student@example.test', password: currentPassword }),
     (error) => error.code === 'INVALID_CREDENTIALS',
   );
 
-  await service.requestPasswordReset('platform', { email: 'super@example.test' });
+  await service.initiatePasswordReset(
+    { id: '00000000-0000-4000-8000-000000000001', role: 'super_admin', scope: 'platform' },
+    '00000000-0000-4000-8000-000000000001',
+  );
   assert.match(emailService.sent[0].token, /^[a-f0-9]{64}$/);
-  await service.resetPassword('platform', {
+  await service.resetPassword({
     token: emailService.sent[0].token,
     newPassword: 'Reset-Secure-Password-3',
   });
   await assert.rejects(
-    service.resetPassword('platform', {
+    service.resetPassword({
       token: emailService.sent[0].token,
       newPassword: 'Reset-Secure-Password-4',
     }),
     (error) => error.code === 'INVALID_RESET_TOKEN',
   );
   assert.equal(repository.resetTokens.values().next().value.used, true);
+});
+
+test('only assigned Admins and Super Admins can initiate managed account resets', async () => {
+  const { service, repository, emailService } = await createFixture();
+  const admin = repository.accounts.get('00000000-0000-4000-8000-000000000002');
+  const principal = repository.accounts.get('00000000-0000-4000-8000-000000000003');
+  const adminActor = { id: admin.id, role: admin.role, scope: 'platform' };
+
+  repository.adminAssigned = false;
+  await assert.rejects(
+    service.initiatePasswordReset(adminActor, principal.id),
+    (error) => error.code === 'FORBIDDEN' && error.statusCode === 403,
+  );
+  assert.equal(emailService.sent.length, 0);
+
+  repository.adminAssigned = true;
+  await service.initiatePasswordReset(adminActor, principal.id);
+  assert.equal(emailService.sent.length, 1);
+  assert.equal(emailService.sent[0].email, principal.email);
+
+  const student = repository.accounts.get('00000000-0000-4000-8000-000000000005');
+  await assert.rejects(
+    service.initiatePasswordReset({ id: student.id, role: student.role, scope: 'school' }, principal.id),
+    (error) => error.code === 'FORBIDDEN' && error.statusCode === 403,
+  );
 });
 
 test('validates roles and prevents cross-school tenant resolution', async () => {
@@ -396,12 +395,17 @@ test('validates roles and prevents cross-school tenant resolution', async () => 
 
 test('validates login and password-change request shapes with Zod', () => {
   assert.equal(
-    platformLoginSchema.safeParse({ email: ' USER@example.test ', password: 'old-password' }).data.email,
+    loginSchema.safeParse({ email: ' USER@example.test ', password: 'old-password' }).data.email,
     'user@example.test',
   );
   assert.equal(
-    schoolLoginSchema.safeParse({ schoolCode: 'NORTH-01', email: 'user@example.test', password: 'x' }).success,
-    true,
+    loginSchema.safeParse({
+      schoolCode: 'NORTH-01',
+      role: 'student',
+      email: 'user@example.test',
+      password: 'x',
+    }).success,
+    false,
   );
   assert.equal(
     changePasswordSchema.safeParse({

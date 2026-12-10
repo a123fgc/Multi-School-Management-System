@@ -17,6 +17,18 @@ const PERMISSION_DEFAULTS = {
   manageAnnouncements: false,
 };
 
+const audienceByRole = {
+  principal: 'principals',
+  teacher: 'teachers',
+  student: 'students',
+};
+
+const roleByAudience = {
+  principals: 'principal',
+  teachers: 'teacher',
+  students: 'student',
+};
+
 function databaseError(code, message) {
   return Object.assign(new Error(message), { code });
 }
@@ -90,7 +102,7 @@ export class Phase10Repository {
     const values = [];
     const where = [];
     if (role !== 'admin' && !canManage) {
-      values.push(role);
+      values.push(audienceByRole[role] ?? role);
       where.push(`a.published_at IS NOT NULL
         AND (a.expires_at IS NULL OR a.expires_at > now())
         AND a.audience IN ('all', $${values.length})`);
@@ -218,11 +230,11 @@ export class Phase10Repository {
          SELECT u.id, $1, $2, 'announcement', $3
          FROM users u
          WHERE u.is_active = true
-           AND ($4 = 'all' OR u.role = $4)
+           AND ($4::text IS NULL OR u.role = $4)
          ON CONFLICT (announcement_id, user_id)
            WHERE announcement_id IS NOT NULL
          DO NOTHING`,
-        [item.title, item.body, id, item.audience],
+        [item.title, item.body, id, roleByAudience[item.audience] ?? null],
       );
       await writeAudit(client, actor, 'announcement.published', 'announcement', id, {
         audience: item.audience,

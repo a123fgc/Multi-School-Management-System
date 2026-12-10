@@ -1,10 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../../config/env.js';
-import { createDatabasePool } from '../../config/database.js';
-import { ensureTenantDatabase } from '../../database/databaseProvisioner.js';
+import { createTenantMigrationPool } from '../../config/database.js';
+import { ensureTenantDatabase, grantRuntimeAccess } from '../../database/databaseProvisioner.js';
 import { runMigrations, tenantMigrationsDirectory } from '../../database/migrationRunner.js';
-import { tenantDatabaseNameFromSchoolCode } from '../../database/tenantPoolManager.js';
+import { tenantSchemaNameFromSchoolCode } from '../../database/tenantPoolManager.js';
 import { AuthError } from '../../utils/authError.js';
 import { superAdminRepository } from './super-admin.repository.js';
 
@@ -21,7 +21,7 @@ function schoolCodeFromName(name) {
 
 function isSchoolCodeConflict(error) {
   return error.code === '23505'
-    && ['schools_school_code_lower_unique', 'schools_school_code_key', 'schools_database_name_key']
+    && ['schools_school_code_lower_unique', 'schools_school_code_key', 'schools_schema_name_key']
       .includes(error.constraint);
 }
 
@@ -44,7 +44,7 @@ export class SuperAdminService {
     repository = superAdminRepository,
     bcryptRounds = env.auth.bcryptRounds,
     ensureTenantDatabaseFn = ensureTenantDatabase,
-    createPool = createDatabasePool,
+    createPool = createTenantMigrationPool,
     runMigrationsFn = runMigrations,
     tenantMigrationsPath = tenantMigrationsDirectory,
   } = {}) {
@@ -77,7 +77,10 @@ export class SuperAdminService {
         passwordHash,
       }, actorDetails(actor.user, actor.ipAddress));
     } catch (error) {
-      if (error.code === '23505' && error.constraint === 'platform_users_email_lower_unique') {
+      if (error.code === '23505' && [
+        'platform_users_email_lower_unique',
+        'auth_identities_email_lower_unique',
+      ].includes(error.constraint)) {
         throw new AuthError('An account with this email already exists.', 409, 'EMAIL_ALREADY_EXISTS');
       }
       throw error;
@@ -95,7 +98,10 @@ export class SuperAdminService {
         'Admin',
       );
     } catch (error) {
-      if (error.code === '23505' && error.constraint === 'platform_users_email_lower_unique') {
+      if (error.code === '23505' && [
+        'platform_users_email_lower_unique',
+        'auth_identities_email_lower_unique',
+      ].includes(error.constraint)) {
         throw new AuthError('An account with this email already exists.', 409, 'EMAIL_ALREADY_EXISTS');
       }
       throw error;
@@ -155,10 +161,10 @@ export class SuperAdminService {
         continue;
       }
 
-      const databaseName = tenantDatabaseNameFromSchoolCode(schoolCode);
+      const schemaName = tenantSchemaNameFromSchoolCode(schoolCode);
       try {
         const result = await this.repository.withTenantProvisioningLock(
-          databaseName,
+          schemaName,
           async (administrationClient) => {
             const provisioned = await this.ensureTenantDatabase(schoolCode);
             if (!provisioned.created) {
@@ -166,27 +172,23 @@ export class SuperAdminService {
             }
 
             let tenantPool;
+            let school;
             try {
-              tenantPool = this.createPool(databaseName);
+              tenantPool = this.createPool(schemaName);
               await this.runMigrations(tenantPool, {
                 directory: this.tenantMigrationsPath,
-                scope: databaseName,
+                scope: schemaName,
               });
+              await grantRuntimeAccess(tenantPool, schemaName);
 
-              const createdPrincipal = principal
-                ? await this.repository.createInitialPrincipal(tenantPool, principal)
-                : null;
-              await tenantPool.end();
-              tenantPool = null;
-
-              const school = await this.repository.createSchool({
+              school = await this.repository.createSchool({
                 name: input.name,
                 address: input.address,
                 phone: input.phone,
                 email: input.email,
                 adminId: input.adminId,
                 schoolCode,
-                databaseName,
+                schemaName,
                 principalCreated: Boolean(principal),
               }, auditActor);
               if (school.invalidAdmin) {
@@ -196,6 +198,11 @@ export class SuperAdminService {
                   'ADMIN_NOT_ASSIGNABLE',
                 );
               }
+              const createdPrincipal = principal
+                ? await this.repository.createInitialPrincipal(tenantPool, principal)
+                : null;
+              await tenantPool.end();
+              tenantPool = null;
               return { ...school, principal: createdPrincipal };
             } catch (error) {
               const cleanupErrors = [];
@@ -206,14 +213,21 @@ export class SuperAdminService {
                   cleanupErrors.push(cleanupError);
                 }
               }
+              if (school?.id) {
+                try {
+                  await this.repository.removeProvisionedSchool(school.id, auditActor, error);
+                } catch (cleanupError) {
+                  cleanupErrors.push(cleanupError);
+                }
+              }
               try {
-                await this.repository.dropSchoolDatabase(databaseName, administrationClient);
+                await this.repository.dropSchoolDatabase(schemaName, administrationClient);
               } catch (cleanupError) {
                 cleanupErrors.push(cleanupError);
               }
               if (cleanupErrors.length > 0) {
                 console.error('School provisioning cleanup failed:', {
-                  databaseName,
+                  schemaName,
                   originalError: error.code ?? error.message,
                   cleanupErrors: cleanupErrors.map((cleanupError) => (
                     cleanupError.code ?? cleanupError.message
@@ -323,7 +337,7 @@ export class SuperAdminService {
       }
 
       try {
-        await this.repository.dropSchoolDatabase(school.database_name, administrationClient);
+        await this.repository.dropSchoolDatabase(school.schema_name, administrationClient);
       } catch (error) {
         try {
           await this.repository.logSchoolDeletionFailure(
@@ -337,11 +351,11 @@ export class SuperAdminService {
             'Tenant database deletion and failure auditing both failed.',
           );
         }
-        console.error('School tenant database deletion failed:', error.code ?? error.message);
+        console.error('School tenant schema deletion failed:', error.code ?? error.message);
         throw new AuthError(
-          'The school was deactivated, but its tenant database could not be deleted. Resolve the database issue and retry.',
+          'The school was deactivated, but its tenant schema could not be deleted. Resolve the database issue and retry.',
           503,
-          'SCHOOL_DATABASE_DELETE_FAILED',
+          'SCHOOL_SCHEMA_DELETE_FAILED',
         );
       }
 

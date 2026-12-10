@@ -1,19 +1,16 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { createDatabasePool } from '../src/config/database.js';
-import { ensureTenantDatabase } from '../src/database/databaseProvisioner.js';
-import { adminPool } from '../src/database/platformPool.js';
-import { runMigrations, tenantMigrationsDirectory } from '../src/database/migrationRunner.js';
 import { Phase10Service } from '../src/modules/phase10/phase10.service.js';
 import { SchoolManagementService } from '../src/modules/school-management/school-management.service.js';
+import { createTenantSchemaFixture } from './tenantSchemaFixture.js';
 
 const enabled = process.env.SMS_RUN_DATABASE_INTEGRATION_TESTS === '1';
 
 test('announcement audience and per-user notifications stay within intended recipients', { skip: !enabled }, async (t) => {
   const suffix = randomBytes(4).toString('hex');
-  const { databaseName } = await ensureTenantDatabase(`phase10-${suffix}`);
-  const pool = createDatabasePool(databaseName);
+  const fixture = await createTenantSchemaFixture(`phase10-${suffix}`);
+  const pool = fixture.pool;
   const actor = {
     user: { id: 'platform-admin-id', role: 'admin', scope: 'platform' },
     ipAddress: '127.0.0.1',
@@ -21,33 +18,8 @@ test('announcement audience and per-user notifications stay within intended reci
   const phase10 = new Phase10Service();
   const management = new SchoolManagementService({ bcryptRounds: 4 });
 
-  t.after(async () => {
-    const cleanupErrors = [];
-    try {
-      await pool.end();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    try {
-      await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    try {
-      await adminPool.end();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    if (cleanupErrors.length) {
-      throw new AggregateError(cleanupErrors, 'Phase 10 integration cleanup failed.');
-    }
-  });
-
-  const migrations = await runMigrations(pool, {
-    directory: tenantMigrationsDirectory,
-    scope: databaseName,
-  });
-  assert.ok(migrations.applied.length + migrations.upToDate >= 22);
+  t.after(() => fixture.cleanup());
+  assert.ok(fixture.migrations.applied.length + fixture.migrations.upToDate >= 23);
 
   const principal = await management.createPrincipal(pool, {
     email: `phase10-principal-${suffix}@example.test`,

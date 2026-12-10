@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Edit3, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
+import { Edit3, KeyRound, Plus, RefreshCw, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
 import DataTable from '../../components/common/DataTable.jsx';
 import Modal from '../../components/common/Modal.jsx';
@@ -9,9 +9,19 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import { useSchool } from '../../context/SchoolContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { getManagementErrorMessage, schoolManagementService } from '../../services/schoolManagement.service.js';
+import { authService } from '../../services/auth.service.js';
 import { formatDate } from '../../utils/format.js';
 
 const pageSize = 20;
+const weekDays = [
+  { value: 1, label: 'Monday' },
+  { value: 2, label: 'Tuesday' },
+  { value: 3, label: 'Wednesday' },
+  { value: 4, label: 'Thursday' },
+  { value: 5, label: 'Friday' },
+  { value: 6, label: 'Saturday' },
+  { value: 7, label: 'Sunday' },
+];
 
 const specs = {
   principals: {
@@ -467,6 +477,18 @@ export default function ManagementPage({ resource }) {
     }
   }
 
+  async function sendPasswordReset(item) {
+    setBusyId(item.id);
+    try {
+      await authService.initiatePasswordReset(item.id);
+      notify(`Password reset link sent to ${item.email}.`);
+    } catch (requestError) {
+      notify(getManagementErrorMessage(requestError, 'Password reset could not be initiated.'), 'error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
   async function confirmRemove() {
     if (!deleting) return;
     setBusyId(deleting.id);
@@ -514,15 +536,25 @@ export default function ManagementPage({ resource }) {
             </button>
           )}
           {['principals', 'teachers', 'students'].includes(resource) && (
-            <button
-              type="button"
-              className="button button-quiet"
-              disabled={busyId === item.id}
-              onClick={() => toggleActive(item)}
-            >
-              {item.isActive ? <ShieldOff size={15} /> : <ShieldCheck size={15} />}
-              {item.isActive ? 'Deactivate' : 'Activate'}
-            </button>
+            <>
+              <button
+                type="button"
+                className="button button-quiet"
+                disabled={busyId === item.id}
+                onClick={() => sendPasswordReset(item)}
+              >
+                <KeyRound size={15} /> Reset password
+              </button>
+              <button
+                type="button"
+                className="button button-quiet"
+                disabled={busyId === item.id}
+                onClick={() => toggleActive(item)}
+              >
+                {item.isActive ? <ShieldOff size={15} /> : <ShieldCheck size={15} />}
+                {item.isActive ? 'Deactivate' : 'Activate'}
+              </button>
+            </>
           )}
           {['sessions', 'classes', 'sections', 'subjects', 'assignments', 'timetable'].includes(resource) && (
             <button
@@ -540,6 +572,18 @@ export default function ManagementPage({ resource }) {
   ];
 
   const fields = editing ? config.editFields : config.createFields;
+  const timetableByDay = useMemo(() => {
+    const groups = new Map(weekDays.map(({ value }) => [value, []]));
+    if (resource === 'timetable') {
+      for (const entry of data.items) {
+        groups.get(Number(entry.dayOfWeek))?.push(entry);
+      }
+      for (const entries of groups.values()) {
+        entries.sort((left, right) => left.startsAt.localeCompare(right.startsAt));
+      }
+    }
+    return groups;
+  }, [data.items, resource]);
 
   return (
     <section className="page-section">
@@ -562,6 +606,33 @@ export default function ManagementPage({ resource }) {
       />
       {!schoolId && <div className="inline-error" role="status">Choose an active school before managing its records.</div>}
       {error && <div className="inline-error" role="alert"><span>{error}</span><button className="button button-secondary" onClick={load}>Retry</button></div>}
+      {resource === 'timetable' && (
+        <div className="weekly-timetable-grid" aria-label="Weekly timetable">
+          {weekDays.map(({ value, label }) => {
+            const entries = timetableByDay.get(value) ?? [];
+            return (
+              <section className="weekly-timetable-day" key={value} aria-labelledby={`timetable-day-${value}`}>
+                <header className="weekly-timetable-day-heading">
+                  <h2 id={`timetable-day-${value}`}>{label}</h2>
+                  <span>{entries.length}</span>
+                </header>
+                {loading && data.items.length === 0
+                  ? <p className="weekly-timetable-empty">Loading periods…</p>
+                  : entries.length
+                    ? entries.map((entry) => (
+                      <article className="weekly-timetable-entry" key={entry.id}>
+                        <time>{entry.startsAt.slice(0, 5)}–{entry.endsAt.slice(0, 5)}</time>
+                        <strong>{entry.subjectName}</strong>
+                        <span>{entry.className} · {entry.sectionName}</span>
+                        <small>{entry.teacherName}{entry.room ? ` · ${entry.room}` : ''}</small>
+                      </article>
+                    ))
+                    : <p className="weekly-timetable-empty">{loading ? 'Loading periods…' : 'No periods scheduled'}</p>}
+              </section>
+            );
+          })}
+        </div>
+      )}
       <div className="panel list-panel">
         <DataTable
           columns={columns}

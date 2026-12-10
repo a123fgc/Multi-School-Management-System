@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Edit3, Eye, Plus, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
+import { Edit3, Eye, KeyRound, Plus, Search, ShieldCheck, ShieldOff, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../components/common/ConfirmDialog.jsx';
 import DataTable from '../../components/common/DataTable.jsx';
 import Modal from '../../components/common/Modal.jsx';
@@ -9,6 +9,7 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { formatDate, formatDateTime, formatNumber } from '../../utils/format.js';
 import { getApiErrorMessage, superAdminService } from '../../services/superAdmin.service.js';
+import { authService } from '../../services/auth.service.js';
 
 const pageSize = 20;
 const emptyForm = { fullName: '', email: '', password: '' };
@@ -128,6 +129,18 @@ export default function AdminsPage() {
     }
   }
 
+  async function handlePasswordReset(admin) {
+    setBusyId(admin.id);
+    try {
+      await authService.initiatePasswordReset(admin.id);
+      notify(`Password reset link sent to ${admin.email}.`);
+    } catch (requestError) {
+      notify(getApiErrorMessage(requestError, 'Password reset could not be initiated.'), 'error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
   async function handleDelete() {
     if (!deleting) {
       return;
@@ -161,6 +174,15 @@ export default function AdminsPage() {
           </button>
           <button type="button" className="button button-quiet" onClick={() => openEdit(admin)} aria-label={`Edit ${admin.fullName}`}>
             <Edit3 size={15} /> Edit
+          </button>
+          <button
+            type="button"
+            className="button button-quiet"
+            disabled={busyId === admin.id}
+            onClick={() => handlePasswordReset(admin)}
+            aria-label={`Send password reset link to ${admin.fullName}`}
+          >
+            <KeyRound size={15} /> Reset password
           </button>
           <button
             type="button"

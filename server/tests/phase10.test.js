@@ -94,7 +94,7 @@ test('announcement reads are role and publication scoped; notification updates b
   });
   assert.match(calls[0].sql, /a\.published_at IS NOT NULL/);
   assert.match(calls[0].sql, /a\.audience IN \('all', \$1\)/);
-  assert.deepEqual(calls[0].values, ['student']);
+  assert.deepEqual(calls[0].values, ['students']);
   const changed = await repository.markNotificationRead(uuid, 'student-user-id', true);
   assert.equal(changed, null);
   assert.match(calls[2].sql, /WHERE id = \$1 AND user_id = \$2/);

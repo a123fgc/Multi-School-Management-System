@@ -3,24 +3,14 @@ import { asyncHandler } from '../../middleware/asyncHandler.js';
 
 export function createAuthController(service = authService) {
   return {
-    platformLogin: asyncHandler(async (request, response) => {
-      response.json(await service.loginPlatform(request.body));
+    login: asyncHandler(async (request, response) => {
+      response.json(await service.login(request.body));
     }),
-    schoolLogin: asyncHandler(async (request, response) => {
-      response.json(await service.loginSchool(request.body));
+    refresh: asyncHandler(async (request, response) => {
+      response.json(await service.refreshTokens(request.body.refreshToken));
     }),
-    platformRefresh: asyncHandler(async (request, response) => {
-      response.json(await service.refreshTokens(request.body.refreshToken, 'platform'));
-    }),
-    schoolRefresh: asyncHandler(async (request, response) => {
-      response.json(await service.refreshTokens(request.body.refreshToken, 'school'));
-    }),
-    platformLogout: asyncHandler(async (request, response) => {
-      await service.logout(request.body.refreshToken, 'platform');
-      response.status(204).end();
-    }),
-    schoolLogout: asyncHandler(async (request, response) => {
-      await service.logout(request.body.refreshToken, 'school');
+    logout: asyncHandler(async (request, response) => {
+      await service.logout(request.body.refreshToken);
       response.status(204).end();
     }),
     me: (request, response) => response.json({ user: request.user }),
@@ -28,18 +18,13 @@ export function createAuthController(service = authService) {
       await service.changePassword(request.user, request.body);
       response.status(204).end();
     }),
-    platformForgotPassword: asyncHandler(async (request, response) => {
-      response.status(202).json(await service.requestPasswordReset('platform', request.body));
+    initiatePasswordReset: asyncHandler(async (request, response) => {
+      response.status(202).json(
+        await service.initiatePasswordReset(request.user, request.params.userId),
+      );
     }),
-    schoolForgotPassword: asyncHandler(async (request, response) => {
-      response.status(202).json(await service.requestPasswordReset('school', request.body));
-    }),
-    platformResetPassword: asyncHandler(async (request, response) => {
-      await service.resetPassword('platform', request.body);
-      response.status(204).end();
-    }),
-    schoolResetPassword: asyncHandler(async (request, response) => {
-      await service.resetPassword('school', request.body);
+    resetPassword: asyncHandler(async (request, response) => {
+      await service.resetPassword(request.body);
       response.status(204).end();
     }),
     schoolContext: asyncHandler(async (request, response) => {

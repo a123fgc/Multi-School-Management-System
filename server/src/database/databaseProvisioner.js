@@ -1,31 +1,112 @@
+import { migrationPool } from './platformPool.js';
+import { validateTenantSchemaName, tenantSchemaNameFromSchoolCode } from './tenantPoolManager.js';
 import { env } from '../config/env.js';
-import {
-  tenantDatabaseNameFromSchoolCode,
-  validateTenantDatabaseName,
-} from './tenantPoolManager.js';
-import { adminPool } from './platformPool.js';
 
-const GENERAL_DATABASE_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/;
+function quoteSchemaName(schemaName) {
+  return `"${schemaName.replace(/"/g, '""')}"`;
+}
 
-function validateProvisionedDatabaseName(databaseName) {
-  if (databaseName === env.database.database) {
-    if (!GENERAL_DATABASE_PATTERN.test(databaseName)) {
-      throw new Error('Configured platform database name is invalid.');
+export async function grantRuntimeAccess(databasePool, schemaName = 'public') {
+  const safeSchema = schemaName === 'public'
+    ? 'public'
+    : validateTenantSchemaName(schemaName);
+  const schema = quoteSchemaName(safeSchema);
+  const client = await databasePool.connect();
+  try {
+    if (safeSchema !== 'public') {
+      await client.query(`
+        DO $$
+        DECLARE
+          tenant_table record;
+          tenant_schema text := current_schema();
+        BEGIN
+          IF tenant_schema <> '${safeSchema}' THEN
+            RAISE EXCEPTION 'Tenant schema search_path mismatch: expected %, got %', '${safeSchema}', tenant_schema;
+          END IF;
+          FOR tenant_table IN
+            SELECT tablename
+            FROM pg_tables
+            WHERE schemaname = tenant_schema AND tablename <> '_migrations'
+          LOOP
+            EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', tenant_schema, tenant_table.tablename);
+            EXECUTE format('ALTER TABLE %I.%I FORCE ROW LEVEL SECURITY', tenant_schema, tenant_table.tablename);
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_policies
+              WHERE schemaname = tenant_schema
+                AND tablename = tenant_table.tablename
+                AND policyname = 'tenant_schema_isolation'
+            ) THEN
+              EXECUTE format(
+                'CREATE POLICY tenant_schema_isolation ON %I.%I USING (current_schema() = current_setting(''app.tenant_schema'', true)) WITH CHECK (current_schema() = current_setting(''app.tenant_schema'', true))',
+                tenant_schema,
+                tenant_table.tablename
+              );
+            END IF;
+          END LOOP;
+        END
+        $$
+      `);
     }
-    return databaseName;
+    if (!env.runtimeDatabaseRole) {
+      return;
+    }
+    const role = `"${env.runtimeDatabaseRole}"`;
+    const ownerResult = await client.query('SELECT current_user AS role');
+    const owner = `"${ownerResult.rows[0].role.replace(/"/g, '""')}"`;
+    await client.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`);
+
+    if (safeSchema === 'public') {
+      await client.query(`REVOKE ALL ON ALL TABLES IN SCHEMA ${schema} FROM ${role}`);
+      await client.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA ${schema} FROM ${role}`);
+      await client.query(
+        `ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} IN SCHEMA ${schema}
+         REVOKE ALL ON TABLES FROM ${role}`,
+      );
+      await client.query(
+        `ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} IN SCHEMA ${schema}
+         REVOKE ALL ON SEQUENCES FROM ${role}`,
+      );
+      await client.query(
+        `GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+           public.platform_users,
+           public.schools,
+           public.school_admins,
+           public.platform_audit_logs,
+           public.platform_settings,
+           public.auth_identity_refresh_tokens,
+           public.auth_identity_password_reset_tokens
+         TO ${role}`,
+      );
+      await client.query(`GRANT SELECT ON TABLE public.auth_identities TO ${role}`);
+      await client.query(
+        `GRANT UPDATE (password_hash, last_login_at, updated_at)
+         ON TABLE public.auth_identities TO ${role}`,
+      );
+      return;
+    }
+
+    await client.query(`REVOKE ALL ON ALL TABLES IN SCHEMA ${schema} FROM ${role}`);
+    await client.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${schema} TO ${role}`);
+    await client.query(`REVOKE ALL ON TABLE ${schema}._migrations FROM ${role}`);
+    await client.query(`REVOKE ALL ON ALL SEQUENCES IN SCHEMA ${schema} FROM ${role}`);
+    await client.query(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role}`);
+    await client.query(
+      `ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} IN SCHEMA ${schema}
+       GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ${role}`,
+    );
+    await client.query(
+      `ALTER DEFAULT PRIVILEGES FOR ROLE ${owner} IN SCHEMA ${schema}
+       GRANT USAGE, SELECT ON SEQUENCES TO ${role}`,
+    );
+  } finally {
+    client.release();
   }
-
-  return validateTenantDatabaseName(databaseName);
 }
 
-function quoteIdentifier(identifier) {
-  return `"${identifier.replace(/"/g, '""')}"`;
-}
-
-export async function ensureDatabase(databaseName, { administrationPool = adminPool } = {}) {
-  const safeName = validateProvisionedDatabaseName(databaseName);
+export async function ensureTenantSchema(schemaName, { administrationPool = migrationPool } = {}) {
+  const safeName = validateTenantSchemaName(schemaName);
   const client = await administrationPool.connect();
-  const lockKey = `school-management:database:${safeName}`;
+  const lockKey = `school-management:schema:${safeName}`;
   let lockAcquired = false;
 
   try {
@@ -33,19 +114,24 @@ export async function ensureDatabase(databaseName, { administrationPool = adminP
     lockAcquired = true;
 
     const existing = await client.query(
-      'SELECT 1 FROM pg_database WHERE datname = $1',
+      'SELECT 1 FROM pg_namespace WHERE nspname = $1',
       [safeName],
     );
     if (existing.rowCount > 0) {
-      return { databaseName: safeName, created: false };
+      return { schemaName: safeName, created: false };
     }
 
     try {
-      await client.query(`CREATE DATABASE ${quoteIdentifier(safeName)}`);
-      return { databaseName: safeName, created: true };
+      await client.query(`CREATE SCHEMA ${quoteSchemaName(safeName)}`);
+      if (env.runtimeDatabaseRole) {
+        await client.query(
+          `GRANT USAGE ON SCHEMA ${quoteSchemaName(safeName)} TO "${env.runtimeDatabaseRole}"`,
+        );
+      }
+      return { schemaName: safeName, created: true };
     } catch (error) {
-      if (error.code === '42P04') {
-        return { databaseName: safeName, created: false };
+      if (error.code === '42P06') {
+        return { schemaName: safeName, created: false };
       }
       throw error;
     }
@@ -61,11 +147,14 @@ export async function ensureDatabase(databaseName, { administrationPool = adminP
 }
 
 export function ensurePlatformDatabase() {
-  return ensureDatabase(env.database.database);
+  return migrationPool.query('SELECT 1').then(() => ({
+    databaseName: env.database.database,
+    created: false,
+  }));
 }
 
 export async function ensureTenantDatabase(schoolCode) {
-  const databaseName = tenantDatabaseNameFromSchoolCode(schoolCode);
-  const result = await ensureDatabase(databaseName);
-  return { ...result, databaseName };
+  const schemaName = tenantSchemaNameFromSchoolCode(schoolCode);
+  const result = await ensureTenantSchema(schemaName);
+  return { ...result, schemaName };
 }

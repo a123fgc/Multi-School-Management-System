@@ -9,7 +9,6 @@ import { passwordResetEmailService } from '../../services/passwordResetEmail.ser
 const TOKEN_SCOPES = new Set(['platform', 'school']);
 const PLATFORM_ROLES = new Set(['super_admin', 'admin']);
 const SCHOOL_ROLES = new Set(['principal', 'teacher', 'student']);
-const RESET_ACCEPTED_MESSAGE = 'If an active account matches that email, a password reset link will be sent.';
 const dummyPasswordHash = bcrypt.hash(
   randomBytes(32).toString('hex'),
   env.auth.bcryptRounds,
@@ -199,17 +198,12 @@ export class AuthService {
     return claims;
   }
 
-  async loginPlatform({ email, password }) {
-    const account = await this.repository.findPlatformUserByEmail(email);
-    return this.login(account, password);
+  async login({ email, password }) {
+    const account = await this.repository.findIdentityByEmail(email);
+    return this.authenticateCredentials(account, password);
   }
 
-  async loginSchool({ schoolCode, email, password }) {
-    const account = await this.repository.findSchoolUserByEmail(schoolCode, email);
-    return this.login(account, password);
-  }
-
-  async login(account, password) {
+  async authenticateCredentials(account, password) {
     const passwordHash = account?.passwordHash ?? await dummyPasswordHash;
     const validPassword = await bcrypt.compare(password, passwordHash);
     if (!account || !account.isActive || !validPassword) {
@@ -242,21 +236,29 @@ export class AuthService {
     const claims = this.verifyToken(token, 'access');
     const scope = scopeFromClaims(claims);
     const account = await this.repository.getAccountById(scope, claims.sub);
-    if (!account || !account.isActive || account.role !== claims.role) {
+    if (
+      !account
+      || !account.isActive
+      || account.role !== claims.role
+      || account.scope.type !== scope.type
+      || (scope.type === 'school' && account.scope.schoolId !== scope.schoolId)
+    ) {
       throw new AuthError('Account is unavailable.', 401, 'ACCOUNT_UNAVAILABLE');
     }
     return publicUser(account);
   }
 
-  async refreshTokens(refreshToken, expectedScope) {
+  async refreshTokens(refreshToken) {
     const claims = this.verifyToken(refreshToken, 'refresh');
-    if (claims.scope !== expectedScope) {
-      throw new AuthError('Refresh token is not valid for this login type.', 401, 'INVALID_TOKEN');
-    }
-
     const scope = scopeFromClaims(claims);
     const account = await this.repository.getAccountById(scope, claims.sub);
-    if (!account || !account.isActive || account.role !== claims.role) {
+    if (
+      !account
+      || !account.isActive
+      || account.role !== claims.role
+      || account.scope.type !== scope.type
+      || (scope.type === 'school' && account.scope.schoolId !== scope.schoolId)
+    ) {
       throw new AuthError('Account is unavailable.', 401, 'ACCOUNT_UNAVAILABLE');
     }
 
@@ -279,12 +281,8 @@ export class AuthService {
     };
   }
 
-  async logout(refreshToken, expectedScope) {
+  async logout(refreshToken) {
     const claims = this.verifyToken(refreshToken, 'refresh', { ignoreExpiration: true });
-    if (claims.scope !== expectedScope) {
-      throw new AuthError('Refresh token is not valid for this login type.', 401, 'INVALID_TOKEN');
-    }
-
     const scope = scopeFromClaims(claims);
     await this.repository.revokeRefreshToken(scope, claims.sub, hashToken(refreshToken));
   }
@@ -323,37 +321,49 @@ export class AuthService {
     }
   }
 
-  async requestPasswordReset(scopeType, { email, schoolCode }) {
-    this.emailService.assertConfigured();
-    const account = scopeType === 'platform'
-      ? await this.repository.findPlatformUserByEmail(email)
-      : await this.repository.findSchoolUserByEmail(schoolCode, email);
-
-    if (!account || !account.isActive) {
-      return { message: RESET_ACCEPTED_MESSAGE };
+  async initiatePasswordReset(actor, userId) {
+    if (!['super_admin', 'admin'].includes(actor.role)) {
+      throw new AuthError('Only Admin and Super Admin can initiate password resets.', 403, 'FORBIDDEN');
     }
 
+    const target = await this.repository.getAccountById(
+      { type: 'platform' },
+      userId,
+    );
+    if (!target || !target.isActive) {
+      throw new AuthError('Active account was not found.', 404, 'RESOURCE_NOT_FOUND');
+    }
+    if (actor.role === 'admin') {
+      const schoolId = target.scope.type === 'school' ? target.scope.schoolId : null;
+      if (
+        !schoolId
+        || actor.scope !== 'platform'
+        || !await this.repository.isAdminAssignedToSchool(actor.id, schoolId)
+      ) {
+        throw new AuthError('This admin cannot reset the selected account.', 403, 'FORBIDDEN');
+      }
+    }
+
+    this.emailService.assertConfigured();
     const token = randomBytes(32).toString('hex');
     const tokenHash = hashToken(token);
-    const scope = account.scope;
-    const schoolCodeForMail = scope.type === 'school' ? scope.schoolCode : undefined;
-    await this.repository.createPasswordResetToken(scope, {
-      userId: account.id,
+    await this.repository.createPasswordResetToken(target.scope, {
+      userId: target.id,
       tokenHash,
       expiresAt: new Date(Date.now() + this.authConfig.passwordResetTtlMillis),
     });
 
     try {
       await this.emailService.sendPasswordResetEmail({
-        email: account.email,
-        fullName: account.fullName,
+        email: target.email,
+        fullName: target.fullName,
         token,
-        scope: scope.type,
-        schoolCode: schoolCodeForMail,
+        scope: target.scope.type,
+        schoolCode: target.scope.type === 'school' ? target.scope.schoolCode : undefined,
       });
     } catch (error) {
       try {
-        await this.repository.deletePasswordResetToken(scope, tokenHash);
+        await this.repository.deletePasswordResetToken(target.scope, tokenHash);
       } catch (cleanupError) {
         throw new AggregateError(
           [error, cleanupError],
@@ -368,10 +378,10 @@ export class AuthService {
       );
     }
 
-    return { message: RESET_ACCEPTED_MESSAGE };
+    return { message: 'A password reset link was sent to the account email.' };
   }
 
-  async resetPassword(scopeType, { token, newPassword, schoolCode }) {
+  async resetPassword({ token, newPassword }) {
     if (!isValidPassword(newPassword)) {
       throw new AuthError(
         'New password must contain at least 12 characters and no more than 72 UTF-8 bytes.',
@@ -380,17 +390,8 @@ export class AuthService {
       );
     }
 
-    let scope = { type: 'platform' };
-    if (scopeType === 'school') {
-      const school = await this.repository.getSchoolByCode(schoolCode);
-      if (!school || !school.isActive) {
-        throw new AuthError('Password reset token is invalid or expired.', 400, 'INVALID_RESET_TOKEN');
-      }
-      scope = { type: 'school', schoolId: school.id };
-    }
-
     const passwordHash = await bcrypt.hash(newPassword, this.authConfig.bcryptRounds);
-    const consumed = await this.repository.consumePasswordReset(scope, {
+    const consumed = await this.repository.consumePasswordReset({
       tokenHash: hashToken(token),
       passwordHash,
     });

@@ -53,13 +53,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async (credentials) => {
-    const currentUser = await authService.loginPlatform(credentials);
-    setUser(currentUser);
-    return currentUser;
-  }, []);
-
-  const loginSchool = useCallback(async (credentials) => {
-    const currentUser = await authService.loginSchool(credentials);
+    const currentUser = await authService.login(credentials);
     setUser(currentUser);
     return currentUser;
   }, []);
@@ -76,9 +70,8 @@ export function AuthProvider({ children }) {
     user,
     loading,
     login,
-    loginSchool,
     logout,
-  }), [user, loading, login, loginSchool, logout]);
+  }), [user, loading, login, logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

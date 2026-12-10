@@ -6,39 +6,28 @@ validation errors additionally include field `details`.
 
 ## Login and tokens
 
-### `POST /auth/platform/login`
+### `POST /auth/login`
 
-Authenticates `super_admin` and `admin` platform users.
-
-```json
-{ "email": "admin@example.com", "password": "..." }
-```
-
-### `POST /auth/school/login`
-
-Authenticates a `principal`, `teacher`, or `student` within one active school.
-The school code is resolved through the platform database before the tenant
-database is queried.
+The single login form accepts only email and password. The backend resolves the
+account's role, platform/school scope, and school association through the
+central identity registry; clients cannot choose these values.
 
 ```json
-{ "schoolCode": "NORTH-01", "email": "user@example.com", "password": "..." }
+{ "email": "user@example.com", "password": "..." }
 ```
 
 Successful login and refresh responses contain `accessToken`, `refreshToken`,
-`tokenType`, `expiresIn`, and a public `user` object. Password hashes and raw
-refresh tokens are never stored in PostgreSQL; refresh-token hashes are stored
-in the account's platform or tenant database.
+`tokenType`, `expiresIn`, and a public `user` object. Plaintext passwords and
+raw refresh tokens are never stored. Password hashes and refresh-token hashes
+are stored centrally; password hashes are never returned.
 
-### `POST /auth/platform/refresh` and `POST /auth/school/refresh`
+### `POST /auth/refresh` and `POST /auth/logout`
 
-Accept `{ "refreshToken": "..." }`. Refresh tokens rotate once; reusing a
-revoked token invalidates its token family.
-
-### `POST /auth/platform/logout` and `POST /auth/school/logout`
-
-Accept `{ "refreshToken": "..." }` and revoke it. Access tokens are short-lived
-(15 minutes by default); they remain valid until expiry, but every protected
-request also rechecks that the account and school are active.
+Refresh accepts `{ "refreshToken": "..." }` and rotates the token once;
+reusing a revoked token invalidates its token family. Logout accepts the same
+body and revokes the refresh token. Access tokens are short-lived (15 minutes
+by default); every protected request rechecks that the account and school are
+active.
 
 ## Protected account routes
 
@@ -55,19 +44,18 @@ request also rechecks that the account and school are active.
 
 Send access tokens using `Authorization: Bearer <accessToken>`.
 
-## Password recovery
+## Password resets
 
-- `POST /auth/platform/forgot-password` — `{ "email": "..." }`.
-- `POST /auth/school/forgot-password` — `{ "schoolCode": "...", "email": "..." }`.
-- `POST /auth/platform/reset-password` — `{ "token": "...", "newPassword": "..." }`.
-- `POST /auth/school/reset-password` — `{ "schoolCode": "...", "token": "...", "newPassword": "..." }`.
+- `POST /auth/password-resets/:userId` — requires an authenticated Admin or
+  Super Admin. Admins may initiate a reset only for users in schools assigned
+  to them. The server sends a reset link to the user's registered email.
+- `POST /auth/reset-password` — `{ "token": "...", "newPassword": "..." }`.
 
-Forgot-password requests return a generic `202` response for missing,
-inactive, and matching accounts. A configured SMTP transport is required; if
-it is absent or email delivery fails, the API reports `503` rather than claiming
-the reset email was sent. Reset tokens are random, single-use, hashed at rest,
-and expire after 30 minutes by default. Resetting a password revokes all refresh
-sessions for that user.
+There is no public forgot-password endpoint. Students and other school users
+cannot initiate their own resets. A configured SMTP transport is required; if
+it is absent or delivery fails, the API reports `503`. Reset tokens are
+random, single-use, hashed at rest, and expire after 30 minutes by default.
+Resetting a password revokes all refresh sessions for that user.
 
 ## Rate limits and status codes
 
@@ -98,14 +86,14 @@ List endpoints accept `page`, `pageSize` (maximum 100), `q`, and `status`
 - `POST /schools` — create a school with `{ "name", "adminId", "email?",
   "phone?", "address?", "principal?" }`. The optional `principal` object
   contains `email`, `fullName`, `password`, and optional `phone`. The server
-  generates a unique school code, creates a tenant database, runs all tenant
-  migrations, optionally creates the first principal, then registers and
-  assigns the school in one platform transaction. On failure it drops only
-  the tenant database created for that request.
+  generates a unique school code, creates a tenant schema, runs all tenant
+  migrations, registers and assigns the school, then optionally creates the
+  first principal. On failure it drops only the tenant schema created for that
+  request.
 - `PATCH /schools/:schoolId/status` — `{ "isActive": true|false }`.
 - `DELETE /schools/:schoolId` — `{ "confirmationCode": "<school code>" }`.
   The service deactivates the school, closes its local tenant pool, drops its
-  tenant database, then removes the platform record. If database deletion
+  tenant schema, then removes the platform record. If schema deletion
   fails, the school remains inactive for a safe retry.
 - `GET /assignments`, `POST /assignments` — create with `{ "adminId",
   "schoolId" }`; both records must be active.

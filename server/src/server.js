@@ -1,10 +1,10 @@
 import app from './app.js';
 import { env } from './config/env.js';
-import { adminPool, platformPool } from './database/platformPool.js';
+import { adminPool, migrationPool, platformPool } from './database/platformPool.js';
 import { tenantPoolManager } from './database/tenantPoolManager.js';
 
-const server = app.listen(env.port, '127.0.0.1', () => {
-  console.log(`School Management API listening at http://localhost:${env.port}`);
+const server = app.listen(env.port, env.host, () => {
+  console.log(`School Management API listening on ${env.host}:${env.port}`);
 });
 
 let shuttingDown = false;
@@ -25,6 +25,7 @@ function shutdown(signal) {
     const results = await Promise.allSettled([
       tenantPoolManager.close(),
       platformPool.end(),
+      migrationPool.end(),
       adminPool.end(),
     ]);
     const errors = results

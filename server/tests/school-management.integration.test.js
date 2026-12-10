@@ -1,18 +1,15 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { createDatabasePool } from '../src/config/database.js';
-import { ensureTenantDatabase } from '../src/database/databaseProvisioner.js';
-import { adminPool } from '../src/database/platformPool.js';
-import { runMigrations, tenantMigrationsDirectory } from '../src/database/migrationRunner.js';
 import { SchoolManagementService } from '../src/modules/school-management/school-management.service.js';
+import { createTenantSchemaFixture } from './tenantSchemaFixture.js';
 
 const enabled = process.env.SMS_RUN_DATABASE_INTEGRATION_TESTS === '1';
 
-test('creates isolated school users and academic records in separate tenant databases', { skip: !enabled }, async (t) => {
+test('creates isolated school users and academic records in separate tenant schemas', { skip: !enabled }, async (t) => {
   const suffix = randomBytes(4).toString('hex');
   const schoolCodes = [`phase06-a-${suffix}`, `phase06-b-${suffix}`];
-  const databaseNames = [];
+  const fixtures = [];
   const pools = [];
   const service = new SchoolManagementService({ bcryptRounds: 4 });
   const actor = {
@@ -22,24 +19,12 @@ test('creates isolated school users and academic records in separate tenant data
 
   t.after(async () => {
     const cleanupErrors = [];
-    for (const pool of pools) {
+    for (const fixture of fixtures) {
       try {
-        await pool.end();
+        await fixture.cleanup();
       } catch (error) {
         cleanupErrors.push(error);
       }
-    }
-    for (const databaseName of databaseNames) {
-      try {
-        await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
-      } catch (error) {
-        cleanupErrors.push(error);
-      }
-    }
-    try {
-      await adminPool.end();
-    } catch (error) {
-      cleanupErrors.push(error);
     }
     if (cleanupErrors.length > 0) {
       throw new AggregateError(cleanupErrors, 'School management integration cleanup failed.');
@@ -47,15 +32,11 @@ test('creates isolated school users and academic records in separate tenant data
   });
 
   for (const schoolCode of schoolCodes) {
-    const provisioned = await ensureTenantDatabase(schoolCode);
-    databaseNames.push(provisioned.databaseName);
-    const pool = createDatabasePool(provisioned.databaseName);
+    const fixture = await createTenantSchemaFixture(schoolCode);
+    fixtures.push(fixture);
+    const pool = fixture.pool;
     pools.push(pool);
-    const migrationResult = await runMigrations(pool, {
-      directory: tenantMigrationsDirectory,
-      scope: provisioned.databaseName,
-    });
-    assert.ok(migrationResult.applied.length + migrationResult.upToDate >= 19);
+    assert.ok(fixture.migrations.applied.length + fixture.migrations.upToDate >= 23);
   }
 
   const createdSchools = [];
@@ -84,7 +65,7 @@ test('creates isolated school users and academic records in separate tenant data
       description: null,
     }, actor);
     const teacher = await service.createTeacher(pool, {
-      email: 'shared-teacher@example.test',
+      email: `teacher-${label}-${suffix}@example.test`,
       fullName: `Teacher ${label}`,
       password: 'integration-password-2026',
     }, actor);
@@ -124,7 +105,7 @@ test('creates isolated school users and academic records in separate tenant data
       (error) => error.code === 'TEACHER_SUBJECT_IN_USE',
     );
     const student = await service.createStudent(pool, {
-      email: 'shared-student@example.test',
+      email: `student-${label}-${suffix}@example.test`,
       fullName: `Student ${label}`,
       password: 'integration-password-2026',
       classId: classRecord.id,
@@ -149,4 +130,23 @@ test('creates isolated school users and academic records in separate tenant data
   assert.deepEqual(schoolBTeachers.items.map((teacher) => teacher.fullName), ['Teacher B']);
   assert.equal((await service.listTimetableEntries(pools[0], {})).length, 1);
   assert.equal((await service.listTimetableEntries(pools[1], {})).length, 1);
+
+  const deactivatedTeacher = createdSchools[0].teacher;
+  await service.setUserActive(pools[0], 'teacher', deactivatedTeacher.id, false, actor);
+  const deactivatedAccount = await pools[0].query(
+    'SELECT is_active FROM users WHERE id = $1 AND role = $2',
+    [deactivatedTeacher.id, 'teacher'],
+  );
+  assert.equal(deactivatedAccount.rows[0].is_active, false);
+  const deactivationAudit = await pools[0].query(
+    `SELECT action FROM audit_logs
+     WHERE resource_id = $1 AND action = 'teacher.deactivated'`,
+    [deactivatedTeacher.id],
+  );
+  assert.equal(deactivationAudit.rowCount, 1);
+  assert.equal((await service.listUsers(
+    pools[0],
+    'teacher',
+    { page: 1, pageSize: 20, status: 'active' },
+  )).items.length, 0);
 });

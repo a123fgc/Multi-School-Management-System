@@ -1,27 +1,24 @@
 import { useState } from 'react';
 import { GraduationCap, LockKeyhole } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 export default function LoginPage() {
-  const { login, loginSchool } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [scope, setScope] = useState('platform');
-  const [schoolCode, setSchoolCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const passwordReset = Boolean(location.state?.passwordReset);
 
   async function handleSubmit(event) {
     event.preventDefault();
     setError('');
     setBusy(true);
     try {
-      const user = scope === 'platform'
-        ? await login({ email, password })
-        : await loginSchool({ schoolCode, email, password });
+      const user = await login({ email, password });
       const destinations = {
         super_admin: '/super-admin',
         admin: '/admin/schools',
@@ -48,38 +45,9 @@ export default function LoginPage() {
           <span className="login-icon"><LockKeyhole size={19} /></span>
           <p className="eyebrow-label">PLATFORM ACCESS</p>
           <h1>Welcome back</h1>
-          <p>Sign in with your platform or school account.</p>
-        </div>
-        <div className="login-scope-switch" role="group" aria-label="Account type">
-          <button
-            type="button"
-            className={scope === 'platform' ? 'button button-primary' : 'button button-secondary'}
-            onClick={() => setScope('platform')}
-          >
-            Platform admin
-          </button>
-          <button
-            type="button"
-            className={scope === 'school' ? 'button button-primary' : 'button button-secondary'}
-            onClick={() => setScope('school')}
-          >
-            School account
-          </button>
+          <p>Use your email and password. We’ll find your account and open the right workspace.</p>
         </div>
         <form className="form-stack" onSubmit={handleSubmit}>
-          {scope === 'school' && (
-            <label className="field">
-              <span>School code</span>
-              <input
-                type="text"
-                autoComplete="organization"
-                value={schoolCode}
-                onChange={(event) => setSchoolCode(event.target.value)}
-                required
-                maxLength={52}
-              />
-            </label>
-          )}
           <label className="field">
             <span>Email address</span>
             <input
@@ -102,12 +70,14 @@ export default function LoginPage() {
               maxLength={1024}
             />
           </label>
+          {passwordReset && <p className="auth-success" role="status">Your password has been reset. Sign in with your new password.</p>}
+          <p className="login-footnote">Need a password reset? Contact your school Admin or platform Super Admin.</p>
           {error && <p className="form-error" role="alert">{error}</p>}
           <button type="submit" className="button button-primary button-full" disabled={busy}>
-            {busy ? 'Signing in…' : `Sign in to ${scope === 'platform' ? 'platform' : 'school'}`}
+            {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
-        <p className="login-footnote">Protected access · Platform database</p>
+        <p className="login-footnote">Protected access · Your role and school are verified securely.</p>
       </section>
     </main>
   );

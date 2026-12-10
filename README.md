@@ -1,82 +1,115 @@
 # Multi-School Management System
 
-A multi-tenant school management platform developed in 12 sequential phases.
-Phases 01 and 02 establish the development environment, PostgreSQL platform
-and tenant databases, and migration tooling. Phase 03 adds the authentication
-API and authorization middleware. Phase 04 adds the Super Admin panel and
-platform management APIs. Tenant provisioning remains part of Phase 05.
+A multi-tenant school management platform with a React/Vite client and an
+Express/PostgreSQL API. The Supabase deployment model uses one Supabase project
+and one PostgreSQL database: platform data lives in `public`, and each school
+uses its own `tenant_<school>_<hash>` schema.
 
 ## Requirements
 
 - Node.js 20.19+ (Node.js 24 LTS recommended)
 - npm 10+
-- PostgreSQL 15+
+- PostgreSQL 15+ or a Supabase PostgreSQL project
 
-## Local setup
+## Configure the database
 
-1. Create a PostgreSQL role allowed to create the platform and school databases
-   (for local development only):
+Copy `server/.env.example` to `server/.env`; never commit credentials.
 
-   ```sql
-   CREATE ROLE sms_app LOGIN PASSWORD 'replace-with-a-local-password' CREATEDB;
-   ```
+For Supabase, use the same project/database for both connection URLs and set
+`PGDATABASE=postgres` and `PGSSL=true`. Use a direct or session-mode connection
+that supports PostgreSQL startup options; transaction-mode poolers are not
+compatible with the schema-specific `search_path` used by tenant pools.
+Configure `DATABASE_URL` with the dedicated runtime role and
+`MIGRATION_DATABASE_URL` with the separate privileged migration role. See
+[docs/DATABASE.md](docs/DATABASE.md) for role setup, migration limitations,
+and the schema-isolation security boundary.
 
-2. Copy `server/.env.example` to `server/.env` and set `PGUSER` and
-   `PGPASSWORD` to the PostgreSQL role credentials. Alternatively, set
-   `DATABASE_URL`. Set separate random `JWT_ACCESS_SECRET` and
-   `JWT_REFRESH_SECRET` values (at least 32 characters each); SMTP settings are
-   required for password recovery.
-3. Copy `client/.env.example` to `client/.env` if the API is not at its default
-   `http://localhost:5000/api`.
-4. From the project root, install dependencies and apply the platform
-   migrations (this creates `sms_platform` if it does not exist):
+For local PostgreSQL, the example can use `PGHOST`, `PGPORT`, `PGDATABASE`,
+`PGUSER`, and `PGPASSWORD` instead of `DATABASE_URL`. The local migration role
+needs permission to create schemas and apply migrations.
 
-   ```sh
-   npm install
-   npm run db:migrate:platform
-   ```
+Set distinct random `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` values (at
+least 32 characters each). Configure SMTP settings if Admins or Super Admins
+will send password-reset emails.
 
-5. Set `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in
-   the current terminal session, then create the initial platform account:
+## Install, migrate, and start
 
-   ```sh
-   npm run db:create-super-admin
-   ```
+From the repository root:
 
-   The bootstrap command only works while the platform has no Super Admin.
-   Do not save the password in the repository or a committed environment file.
+```sh
+npm install
+npm run db:migrate:platform
+npm run dev
+```
 
-6. Create/migrate an individual tenant database and start both services:
-
-   ```sh
-   npm run db:migrate:tenant -- --school-code NORTH-01
-   npm run dev
-   ```
+The platform migration initializes the central tables and database grants.
+New schools are provisioned by a Super Admin through the app; the API creates
+the schema, applies tenant migrations, and records the school centrally. The
+`db:migrate:tenant` command is for an already registered school code.
 
 The Vite frontend is at <http://localhost:5173>; the Express API is at
 <http://localhost:5000>.
 
-## Run services independently
+## First Super Admin and demo accounts
+
+Set `SUPER_ADMIN_EMAIL`, `SUPER_ADMIN_NAME`, and `SUPER_ADMIN_PASSWORD` in the
+current terminal session, then run:
 
 ```sh
-npm run dev:server
-npm run dev:client
+npm run db:create-super-admin
 ```
 
-`npm run build` creates the frontend production build. `npm test` runs the
-server's automated tests. See [docs/API.md](docs/API.md) for the Phase 03
-authentication and Phase 04 Super Admin APIs, [docs/RBAC.md](docs/RBAC.md) for
-access rules, and
-[docs/DATABASE.md](docs/DATABASE.md) for migration and database test instructions.
+The bootstrap command only works while the platform has no Super Admin. Do not
+save the password in the repository or a committed environment file.
 
-## Health check
+To create a local demo school and its platform Admin, Principal, Teacher, and
+Student accounts:
 
-`GET /api/health` executes `SELECT 1` against PostgreSQL. It returns HTTP 200
-with `status: "ok"` and `database.status: "connected"` when the database is
-reachable; otherwise it returns HTTP 503 with a degraded status. The frontend
-uses this endpoint to display actual API and database connectivity.
+```sh
+ALLOW_DEMO_SEED=1 DEMO_PASSWORD='<local password of 12+ characters>' npm run db:seed:demo
+```
 
-## Development roadmap
+PowerShell:
 
-See [docs/DEVELOPMENT_PHASES.md](docs/DEVELOPMENT_PHASES.md) for phase status,
-delivered features, test evidence, known issues, and the next phase.
+```powershell
+$env:ALLOW_DEMO_SEED = '1'
+$env:DEMO_PASSWORD = '<local password of 12+ characters>'
+npm run db:seed:demo
+```
+
+Use the password you supplied for each seeded role. The command prints login
+emails and the generated school code, not passwords. Demo seeding is blocked
+in production; never use demo accounts in a production environment.
+
+## Build, tests, and backups
+
+```sh
+npm test
+npm run build
+npm run db:backup
+```
+
+`npm test` runs the server unit suite; PostgreSQL integration tests are
+opt-in. They create and remove uniquely named school schemas and temporary
+records, so run them only against an isolated test database/project with
+dedicated credentials:
+
+```powershell
+$env:SMS_RUN_DATABASE_INTEGRATION_TESTS = '1'
+npm run test:database-integration
+```
+
+`npm run db:backup` uses `pg_dump` to archive the configured PostgreSQL
+database, including the platform and all tenant schemas, and writes a
+SHA-256 manifest. It does not schedule, encrypt, retain, or upload archives;
+see [docs/DATABASE.md](docs/DATABASE.md) for recovery and off-site retention
+requirements.
+
+Production startup requires distinct JWT secrets, an explicit `CLIENT_ORIGIN`
+allowlist, separate runtime and migration database roles, and TLS to Supabase.
+The server defaults to listening on `0.0.0.0` in production; readiness is
+available at `/api/health`.
+
+See [docs/API.md](docs/API.md) for API routes, [docs/RBAC.md](docs/RBAC.md)
+for access rules, and [docs/DEVELOPMENT_PHASES.md](docs/DEVELOPMENT_PHASES.md)
+for phase status and known limitations.

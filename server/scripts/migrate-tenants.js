@@ -1,7 +1,7 @@
-import { adminPool, platformPool } from '../src/database/platformPool.js';
-import { ensureTenantDatabase } from '../src/database/databaseProvisioner.js';
+import { migrationPool, platformPool } from '../src/database/platformPool.js';
+import { ensureTenantSchema, grantRuntimeAccess } from '../src/database/databaseProvisioner.js';
 import { tenantMigrationsDirectory, runMigrations } from '../src/database/migrationRunner.js';
-import { TenantPoolManager } from '../src/database/tenantPoolManager.js';
+import { TenantPoolManager, validateTenantSchemaName } from '../src/database/tenantPoolManager.js';
 
 function readSchoolCode() {
   const index = process.argv.indexOf('--school-code');
@@ -18,23 +18,33 @@ const tenantPools = new TenantPoolManager();
 
 try {
   const schoolCode = readSchoolCode();
-  const result = await ensureTenantDatabase(schoolCode);
-  const tenantPool = await tenantPools.getPool(result.databaseName);
+  const schoolResult = await platformPool.query(
+    `SELECT schema_name FROM schools
+     WHERE lower(school_code) = lower($1) AND is_active = true`,
+    [schoolCode],
+  );
+  if (!schoolResult.rows[0]) {
+    throw new Error(`No active registered school matches code "${schoolCode}".`);
+  }
+  const schemaName = validateTenantSchemaName(schoolResult.rows[0].schema_name);
+  const result = await ensureTenantSchema(schemaName);
+  const tenantPool = tenantPools.createMigrationPool(schemaName);
   console.log(
-    `Tenant database ${result.databaseName} ${result.created ? 'created' : 'already exists'}.`,
+    `Tenant schema ${schemaName} ${result.created ? 'created' : 'already exists'}.`,
   );
 
   const migrationResult = await runMigrations(tenantPool, {
     directory: tenantMigrationsDirectory,
-    scope: result.databaseName,
+    scope: schemaName,
   });
+  await grantRuntimeAccess(tenantPool, schemaName);
   console.log(
-    `Tenant migrations complete for ${result.databaseName}: ${migrationResult.applied.length} applied, ${migrationResult.upToDate} already applied.`,
+    `Tenant migrations complete for ${schemaName}: ${migrationResult.applied.length} applied, ${migrationResult.upToDate} already applied.`,
   );
 } catch (error) {
   console.error('Tenant database migration failed:', error);
   process.exitCode = 1;
 } finally {
   await tenantPools.close();
-  await Promise.all([platformPool.end(), adminPool.end()]);
+  await Promise.all([platformPool.end(), migrationPool.end()]);
 }

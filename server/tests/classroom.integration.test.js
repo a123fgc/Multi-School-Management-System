@@ -1,55 +1,19 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import test from 'node:test';
-import { createDatabasePool } from '../src/config/database.js';
-import { ensureTenantDatabase } from '../src/database/databaseProvisioner.js';
-import { adminPool } from '../src/database/platformPool.js';
-import { runMigrations, tenantMigrationsDirectory } from '../src/database/migrationRunner.js';
 import { SchoolManagementService } from '../src/modules/school-management/school-management.service.js';
 import { ClassroomService } from '../src/modules/classroom/classroom.service.js';
+import { createTenantSchemaFixture } from './tenantSchemaFixture.js';
 
 const enabled = process.env.SMS_RUN_DATABASE_INTEGRATION_TESTS === '1';
 
 test('attendance, homework ownership and exam marks are restricted to assigned teachers', { skip: !enabled }, async (t) => {
   const suffix = randomBytes(4).toString('hex');
   const schoolCode = `phase08-${suffix}`;
-  let pool;
-  let databaseName;
-
-  t.after(async () => {
-    const cleanupErrors = [];
-    if (pool) {
-      try {
-        await pool.end();
-      } catch (error) {
-        cleanupErrors.push(error);
-      }
-    }
-    if (databaseName) {
-      try {
-        await adminPool.query(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`);
-      } catch (error) {
-        cleanupErrors.push(error);
-      }
-    }
-    try {
-      await adminPool.end();
-    } catch (error) {
-      cleanupErrors.push(error);
-    }
-    if (cleanupErrors.length) {
-      throw new AggregateError(cleanupErrors, 'Classroom integration cleanup failed.');
-    }
-  });
-
-  const database = await ensureTenantDatabase(schoolCode);
-  databaseName = database.databaseName;
-  pool = createDatabasePool(databaseName);
-  const migrationResult = await runMigrations(pool, {
-    directory: tenantMigrationsDirectory,
-    scope: databaseName,
-  });
-  assert.ok(migrationResult.applied.length + migrationResult.upToDate >= 20);
+  const fixture = await createTenantSchemaFixture(schoolCode);
+  const pool = fixture.pool;
+  t.after(() => fixture.cleanup());
+  assert.ok(fixture.migrations.applied.length + fixture.migrations.upToDate >= 23);
 
   const management = new SchoolManagementService({ bcryptRounds: 4 });
   const classroom = new ClassroomService();

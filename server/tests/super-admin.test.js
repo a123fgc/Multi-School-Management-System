@@ -18,7 +18,7 @@ const school = {
   id: '00000000-0000-4000-8000-000000000002',
   name: 'North School',
   school_code: 'NORTH-01',
-  database_name: 'sms_school_north-01',
+  schema_name: 'tenant_north_01_0123456789ab',
 };
 
 test('admin creation hashes the supplied password before persistence', async () => {
@@ -86,7 +86,7 @@ test('admin deletion rechecks confirmation while the account row is locked', asy
   );
 });
 
-test('school deletion deactivates, drops the tenant database, then removes the platform record', async () => {
+test('school deletion deactivates, drops the tenant schema, then removes the platform record', async () => {
   const events = [];
   const service = new SuperAdminService({
     repository: {
@@ -101,9 +101,9 @@ test('school deletion deactivates, drops the tenant database, then removes the p
         return true;
       },
       async dropSchoolDatabase(databaseName, client) {
-        assert.equal(databaseName, school.database_name);
+        assert.equal(databaseName, school.schema_name);
         assert.deepEqual(client, { connection: true });
-        events.push('drop-database');
+        events.push('drop-schema');
       },
       async finalizeSchoolDeletion() {
         events.push('delete-platform-row');
@@ -113,7 +113,7 @@ test('school deletion deactivates, drops the tenant database, then removes the p
   });
 
   const result = await service.deleteSchool(school.id, school.school_code, actor);
-  assert.deepEqual(events, ['deactivate', 'drop-database', 'delete-platform-row']);
+  assert.deepEqual(events, ['deactivate', 'drop-schema', 'delete-platform-row']);
   assert.equal(result.schoolCode, school.school_code);
 });
 
@@ -140,11 +140,19 @@ test('school deletion does not change anything when confirmation does not match'
   assert.equal(marked, false);
 });
 
-test('school creation provisions, migrates, seeds principal, and registers the tenant in order', async () => {
+test('school creation provisions a schema, migrates it, and registers the tenant before its principal', async () => {
   const events = [];
   let savedSchool;
   let principalHash;
   const tenantPool = {
+    async connect() {
+      return {
+        async query() {
+          return { rows: [{ role: 'migration_role' }] };
+        },
+        release() {},
+      };
+    },
     async end() {
       events.push('close-tenant-pool');
     },
@@ -161,7 +169,6 @@ test('school creation provisions, migrates, seeds principal, and registers the t
         events.push('unlock');
         return result;
       },
-      async ensureTenantDatabase() {},
       async createInitialPrincipal(_pool, principal) {
         principalHash = principal.passwordHash;
         events.push('create-principal');
@@ -177,12 +184,12 @@ test('school creation provisions, migrates, seeds principal, and registers the t
       },
     },
     ensureTenantDatabaseFn: async (schoolCode) => {
-      events.push(`create-database:${schoolCode}`);
+      events.push(`create-schema:${schoolCode}`);
       return { created: true };
     },
     createPool: () => tenantPool,
     runMigrationsFn: async (_pool, options) => {
-      assert.equal(options.scope.startsWith('sms_school_'), true);
+      assert.equal(options.scope.startsWith('tenant_'), true);
       events.push('run-migrations');
     },
   });
@@ -199,22 +206,22 @@ test('school creation provisions, migrates, seeds principal, and registers the t
 
   assert.match(result.schoolCode, /^NORTH-SCHOOL-[A-F0-9]{16}$/);
   assert.equal(savedSchool.adminId, 'admin-id');
-  assert.equal(savedSchool.databaseName, `sms_school_${result.schoolCode.toLowerCase()}`);
+  assert.equal(savedSchool.schemaName.startsWith('tenant_'), true);
   assert.equal(await bcrypt.compare('a-strong-password', principalHash), true);
   assert.equal(result.principal.role, 'principal');
   assert.equal('password' in result.principal, false);
   assert.deepEqual(events, [
-    `lock:${savedSchool.databaseName}`,
-    `create-database:${result.schoolCode}`,
+    `lock:${savedSchool.schemaName}`,
+    `create-schema:${result.schoolCode}`,
     'run-migrations',
+    'register-school',
     'create-principal',
     'close-tenant-pool',
-    'register-school',
     'unlock',
   ]);
 });
 
-test('school creation drops a newly provisioned tenant database when migrations fail', async () => {
+test('school creation drops a newly provisioned tenant schema when migrations fail', async () => {
   const events = [];
   const migrationError = new Error('migration failed');
   const tenantPool = {
@@ -235,7 +242,7 @@ test('school creation drops a newly provisioned tenant database when migrations 
         assert.fail('School record should not be registered after a migration failure.');
       },
       async dropSchoolDatabase() {
-        events.push('drop-database');
+        events.push('drop-schema');
       },
     },
     ensureTenantDatabaseFn: async () => ({ created: true }),
@@ -249,10 +256,10 @@ test('school creation drops a newly provisioned tenant database when migrations 
     service.createSchool({ name: 'Rollback School', adminId: 'admin-id' }, actor),
     (error) => error === migrationError,
   );
-  assert.deepEqual(events, ['close-tenant-pool', 'drop-database']);
+  assert.deepEqual(events, ['close-tenant-pool', 'drop-schema']);
 });
 
-test('school database deletion failure leaves the school inactive and writes a failure audit', async () => {
+test('school schema deletion failure leaves the school inactive and writes a failure audit', async () => {
   let finalized = false;
   const events = [];
   const service = new SuperAdminService({
@@ -281,7 +288,7 @@ test('school database deletion failure leaves the school inactive and writes a f
 
   await assert.rejects(
     service.deleteSchool(school.id, school.school_code, actor),
-    (error) => error.code === 'SCHOOL_DATABASE_DELETE_FAILED' && error.statusCode === 503,
+    (error) => error.code === 'SCHOOL_SCHEMA_DELETE_FAILED' && error.statusCode === 503,
   );
   assert.deepEqual(events, ['deactivate', 'audit:55006']);
   assert.equal(finalized, false);

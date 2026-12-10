@@ -1,19 +1,20 @@
-import { createDatabasePool } from '../config/database.js';
+import { createHash } from 'node:crypto';
+import { createTenantMigrationPool, createTenantPool } from '../config/database.js';
 import { env } from '../config/env.js';
 
-const TENANT_DATABASE_PATTERN = /^sms_school_[a-z0-9](?:[a-z0-9_-]{0,50}[a-z0-9])?$/;
+const TENANT_SCHEMA_PATTERN = /^tenant_[a-z0-9_]{1,56}$/;
 
-export function validateTenantDatabaseName(databaseName) {
-  if (typeof databaseName !== 'string' || !TENANT_DATABASE_PATTERN.test(databaseName)) {
+export function validateTenantSchemaName(schemaName) {
+  if (typeof schemaName !== 'string' || !TENANT_SCHEMA_PATTERN.test(schemaName)) {
     throw new Error(
-      'Invalid tenant database name. Expected sms_school_ followed by a lowercase school identifier using letters, digits, underscores, or hyphens.',
+      'Invalid tenant schema name. Expected tenant_ followed by lowercase letters, digits, or underscores.',
     );
   }
 
-  return databaseName;
+  return schemaName;
 }
 
-export function tenantDatabaseNameFromSchoolCode(schoolCode) {
+export function tenantSchemaNameFromSchoolCode(schoolCode) {
   if (typeof schoolCode !== 'string') {
     throw new Error('School code must be a string.');
   }
@@ -26,12 +27,14 @@ export function tenantDatabaseNameFromSchoolCode(schoolCode) {
     );
   }
 
-  return validateTenantDatabaseName(`sms_school_${normalizedCode}`);
+  const slug = normalizedCode.replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+  const suffix = createHash('sha256').update(normalizedCode).digest('hex').slice(0, 12);
+  return validateTenantSchemaName(`tenant_${slug}_${suffix}`);
 }
 
 export class TenantPoolManager {
   constructor({
-    poolFactory = createDatabasePool,
+    poolFactory = createTenantPool,
     maxPools = env.database.tenantPoolMax,
     idleTimeoutMillis = env.database.tenantPoolIdleTimeoutMillis,
     sweepIntervalMillis = Math.min(idleTimeoutMillis, 60000),
@@ -60,8 +63,8 @@ export class TenantPoolManager {
     this.sweepTimer.unref();
   }
 
-  getPool(databaseName) {
-    validateTenantDatabaseName(databaseName);
+  getPool(schemaName) {
+    validateTenantSchemaName(schemaName);
     return this.runExclusive(async () => {
       if (this.closed) {
         throw new Error('Tenant pool manager is closed.');
@@ -69,7 +72,7 @@ export class TenantPoolManager {
 
       await this.evictExpiredPools();
 
-      const existing = this.pools.get(databaseName);
+      const existing = this.pools.get(schemaName);
       if (existing) {
         existing.lastUsedAt = Date.now();
         return existing.pool;
@@ -79,11 +82,11 @@ export class TenantPoolManager {
         await this.evictLeastRecentlyUsedPool();
       }
 
-      const pool = this.poolFactory(databaseName);
+      const pool = this.poolFactory(schemaName);
       pool.on?.('error', (error) => {
-        console.error(`Unexpected PostgreSQL pool error for ${databaseName}:`, error);
+        console.error(`Unexpected PostgreSQL pool error for tenant schema ${schemaName}:`, error);
       });
-      this.pools.set(databaseName, { pool, lastUsedAt: Date.now() });
+      this.pools.set(schemaName, { pool, lastUsedAt: Date.now() });
       return pool;
     });
   }
@@ -112,8 +115,8 @@ export class TenantPoolManager {
       ))
       .sort(([, first], [, second]) => first.lastUsedAt - second.lastUsedAt);
 
-    for (const [databaseName] of expired) {
-      await this.evictPool(databaseName);
+    for (const [schemaName] of expired) {
+      await this.evictPool(schemaName);
     }
   }
 
@@ -134,15 +137,20 @@ export class TenantPoolManager {
     await this.evictPool(idleEntries[0][0]);
   }
 
-  async evictPool(databaseName) {
-    const entry = this.pools.get(databaseName);
+  async evictPool(schemaName) {
+    const entry = this.pools.get(schemaName);
     if (!entry) {
       return false;
     }
 
-    this.pools.delete(databaseName);
+    this.pools.delete(schemaName);
     await entry.pool.end();
     return true;
+  }
+
+  createMigrationPool(schemaName) {
+    validateTenantSchemaName(schemaName);
+    return createTenantMigrationPool(schemaName);
   }
 
   close() {

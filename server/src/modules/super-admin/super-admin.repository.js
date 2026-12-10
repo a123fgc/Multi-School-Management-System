@@ -1,5 +1,5 @@
-import { adminPool, platformPool } from '../../database/platformPool.js';
-import { tenantPoolManager, validateTenantDatabaseName } from '../../database/tenantPoolManager.js';
+import { migrationPool, platformPool } from '../../database/platformPool.js';
+import { tenantPoolManager, validateTenantSchemaName } from '../../database/tenantPoolManager.js';
 
 function mapAdmin(row) {
   return {
@@ -73,11 +73,11 @@ async function writeAudit(client, {
 export class SuperAdminRepository {
   constructor({
     platformDatabasePool = platformPool,
-    administrationPool = adminPool,
+    administrationPool = migrationPool,
     tenantPools = tenantPoolManager,
   } = {}) {
     this.platformPool = platformDatabasePool;
-    this.adminPool = administrationPool;
+    this.administrationPool = administrationPool;
     this.tenantPools = tenantPools;
   }
 
@@ -363,14 +363,14 @@ export class SuperAdminRepository {
       }
 
       const result = await client.query(
-        `INSERT INTO schools (name, school_code, database_name, address, phone, email)
+        `INSERT INTO schools (name, school_code, schema_name, address, phone, email)
          VALUES ($1, $2, $3, $4, $5, $6)
          RETURNING id, name, school_code, address, phone, email,
                    is_active, created_at, updated_at`,
         [
           input.name,
           input.schoolCode,
-          input.databaseName,
+          input.schemaName,
           input.address ?? null,
           input.phone ?? null,
           input.email ?? null,
@@ -399,6 +399,30 @@ export class SuperAdminRepository {
     });
   }
 
+  async removeProvisionedSchool(schoolId, actor, cause) {
+    return transaction(this.platformPool, async (client) => {
+      const result = await client.query(
+        'DELETE FROM schools WHERE id = $1 RETURNING id, name, school_code',
+        [schoolId],
+      );
+      if (!result.rows[0]) {
+        return false;
+      }
+      await writeAudit(client, {
+        ...actor,
+        action: 'school.provisioning_failed',
+        resourceType: 'school',
+        resourceId: schoolId,
+        details: {
+          name: result.rows[0].name,
+          schoolCode: result.rows[0].school_code,
+          errorCode: cause.code ?? 'PROVISIONING_FAILED',
+        },
+      });
+      return true;
+    });
+  }
+
   async createInitialPrincipal(tenantPool, principal) {
     return transaction(tenantPool, async (client) => {
       const result = await client.query(
@@ -422,8 +446,8 @@ export class SuperAdminRepository {
   }
 
   async withTenantProvisioningLock(databaseName, operation) {
-    const safeName = validateTenantDatabaseName(databaseName);
-    const client = await this.adminPool.connect();
+    const safeName = validateTenantSchemaName(databaseName);
+    const client = await this.administrationPool.connect();
     const lockKey = `school-management:tenant-provisioning:${safeName}`;
     let lockAcquired = false;
     try {
@@ -657,7 +681,7 @@ export class SuperAdminRepository {
   }
 
   async withSchoolDeletionLock(schoolId, operation) {
-    const client = await this.adminPool.connect();
+    const client = await this.administrationPool.connect();
     const lockKey = `school-management:school-deletion:${schoolId}`;
     let lockAcquired = false;
     try {
@@ -677,7 +701,7 @@ export class SuperAdminRepository {
 
   async getSchoolForDeletion(schoolId) {
     const result = await this.platformPool.query(
-      `SELECT id, name, school_code, database_name
+      `SELECT id, name, school_code, schema_name
        FROM schools WHERE id = $1`,
       [schoolId],
     );
@@ -685,7 +709,7 @@ export class SuperAdminRepository {
     if (!school) {
       return null;
     }
-    return { ...school, database_name: validateTenantDatabaseName(school.database_name) };
+    return { ...school, schema_name: validateTenantSchemaName(school.schema_name) };
   }
 
   async markSchoolForDeletion(school, actor) {
@@ -712,10 +736,10 @@ export class SuperAdminRepository {
   }
 
   async dropSchoolDatabase(databaseName, administrationClient) {
-    const safeName = validateTenantDatabaseName(databaseName);
+    const safeName = validateTenantSchemaName(databaseName);
     await this.tenantPools.evictPool(safeName);
     const escapedName = `"${safeName.replace(/"/g, '""')}"`;
-    await administrationClient.query(`DROP DATABASE IF EXISTS ${escapedName} WITH (FORCE)`);
+    await administrationClient.query(`DROP SCHEMA IF EXISTS ${escapedName} CASCADE`);
   }
 
   async logSchoolDeletionFailure(school, actor, errorCode) {
@@ -749,7 +773,7 @@ export class SuperAdminRepository {
         details: {
           name: school.name,
           schoolCode: school.school_code,
-          databaseName: school.database_name,
+          schemaName: school.schema_name,
         },
       });
       return true;

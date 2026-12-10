@@ -2182,6 +2182,103 @@ p {
   text-align: center;
 }
 
+.login-footnote a,
+.auth-links a {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.auth-links {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -6px;
+  font-size: 11px;
+}
+
+.auth-success {
+  padding: 10px 12px;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.weekly-timetable-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+
+.weekly-timetable-day {
+  min-height: 190px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.weekly-timetable-day-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.weekly-timetable-day-heading h2 {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.weekly-timetable-day-heading > span {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: #eff6ff;
+  color: #2563eb;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.weekly-timetable-entry {
+  display: grid;
+  gap: 4px;
+  margin-top: 9px;
+  padding: 9px;
+  border-left: 3px solid #3b82f6;
+  border-radius: 7px;
+  background: #f8fafc;
+  font-size: 10px;
+}
+
+.weekly-timetable-entry time {
+  color: #2563eb;
+  font-weight: 700;
+}
+
+.weekly-timetable-entry strong {
+  color: #1e293b;
+  font-size: 11px;
+}
+
+.weekly-timetable-entry span,
+.weekly-timetable-entry small,
+.weekly-timetable-empty {
+  color: var(--color-muted);
+  font-size: 10px;
+}
+
+.weekly-timetable-empty {
+  padding-top: 14px;
+  text-align: center;
+}
+
 .unauthorized-card {
   display: grid;
   gap: 12px;
@@ -2409,6 +2506,18 @@ p {
 
   .login-card {
     padding: 24px 20px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .weekly-timetable-grid {
+    grid-template-columns: repeat(4, minmax(150px, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .weekly-timetable-grid {
+    grid-template-columns: repeat(2, minmax(140px, 1fr));
   }
 }
 
